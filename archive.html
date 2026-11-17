@@ -141,6 +141,13 @@
     text-align:center;
   }
   .error-state{color:#b0332e;}
+  .made-through{
+    margin-top:26px;
+    font-size:11px;
+    color:#767676;
+    text-align:center;
+    letter-spacing:0.3px;
+  }
 </style>
 </head>
 <body>
@@ -152,6 +159,7 @@
   </div>
 
   <div id="puzzleList"></div>
+  <div class="made-through" id="madeThrough"></div>
 </div>
 
 <script type="module">
@@ -176,6 +184,10 @@ const db = getFirestore(app);
 // ---------- Puzzle list ----------
 // Add a new line here each time a new puzzle is published.
 const PUZZLES = [
+  { id: 'gg-mini-2026-12-16', num: 18, dateLabel: 'December 16, 2026', file: 'gg-mini-2026-12-16.html' },
+  { id: 'gg-mini-2026-12-09', num: 17, dateLabel: 'December 9, 2026', file: 'gg-mini-2026-12-09.html' },
+  { id: 'gg-mini-2026-12-02', num: 16, dateLabel: 'December 2, 2026', file: 'gg-mini-2026-12-02.html' },
+  { id: 'gg-mini-2026-11-25', num: 15, dateLabel: 'November 25, 2026', file: 'gg-mini-2026-11-25.html' },
   { id: 'gg-mini-2026-11-18', num: 14, dateLabel: 'November 18, 2026', file: 'gg-mini-2026-11-18.html' },
   { id: 'gg-mini-2026-11-11', num: 13, dateLabel: 'November 11, 2026', file: 'gg-mini-2026-11-11.html' },
   { id: 'gg-mini-2026-11-04', num: 12, dateLabel: 'November 4, 2026', file: 'gg-mini-2026-11-04.html' },
@@ -205,6 +217,12 @@ function releaseDateFromId(id){
 }
 const now = new Date();
 const RELEASED_PUZZLES = PUZZLES.filter(p => releaseDateFromId(p.id) <= now);
+
+// Footer (owner, 2026-11-16): the newest puzzle that has been made, released or not, so it's easy to see
+// where we left off and which weeks are covered. It reads the PUZZLES list, so it updates itself.
+const NEWEST = PUZZLES.slice().sort((a,b)=>releaseDateFromId(b.id)-releaseDateFromId(a.id))[0];
+if(NEWEST) document.getElementById('madeThrough').textContent =
+  `Puzzles are made through ${NEWEST.label || ('Puzzle ' + NEWEST.num)} · ${NEWEST.dateLabel}`;
 
 const listEl = document.getElementById('puzzleList');
 const hashId = (location.hash || '').replace('#','');
