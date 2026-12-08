@@ -34,7 +34,7 @@
     display:flex;justify-content:center;
   }
   /* One screen, no scrolling (owner, 8 Dec 2026): the app is exactly the window's height; the title, clue bar and
-     keyboard take what they need and the grid gets the rest (at most 80% of the width), on phones and computers. */
+     keyboard take what they need and the grid gets all the rest (up to the full width), on phones and computers. */
   .app{
     --appw:min(100vw, 420px);
     width:100%;
@@ -121,7 +121,7 @@
     justify-content:center;
   }
   .grid-wrap{
-    width:min(80cqw, 100cqh);
+    width:min(100cqw, 100cqh);
     aspect-ratio:1/1;
     margin:0 auto;
     border:2px solid var(--line);
@@ -380,8 +380,8 @@
   .key{
     flex:1;
     max-width:58px;
-    /* as tall as the space left under an 80%-wide grid allows (the title, clue bar and gaps take ~164px) */
-    height:clamp(44px, calc((100dvh - 164px - 0.8 * (var(--appw) - 24px)) / 3), 60px);
+    /* as tall as the space left under a full-width grid allows (the title, clue bar and gaps take ~164px) */
+    height:clamp(44px, calc((100dvh - 164px - (var(--appw) - 24px)) / 3), 64px);
     display:flex;
     align-items:center;
     justify-content:center;
@@ -400,6 +400,29 @@
     flex:1.6;
     max-width:94px;
     font-size:20px;
+  }
+  /* Phones turned sideways (owner, 8 Dec 2026): the grid on the left, as tall as the screen; the title, clue bar
+     and keyboard stacked on the right. (A web page can't lock the orientation, so it adapts instead.) */
+  @media (orientation:landscape) and (max-height:520px) and (pointer:coarse){
+    .app{
+      max-width:none;
+      display:grid;
+      grid-template-columns:auto minmax(0,1fr);
+      grid-template-rows:auto 1fr auto auto;
+      grid-template-areas:"grid head" "grid msg" "grid clue" "grid kb";
+      column-gap:14px;
+      padding:8px max(12px, env(safe-area-inset-right)) 8px max(12px, env(safe-area-inset-left));
+    }
+    .masthead{grid-area:head;margin-bottom:0;}
+    .masthead h1{font-size:20px;}
+    .locked-message{grid-area:msg;padding:12px;}
+    .grid-area{grid-area:grid;width:calc(100dvh - 16px);height:calc(100dvh - 16px);}
+    .app.locked .grid-area{display:none;}
+    .clue-bar{grid-area:clue;margin-top:6px;}
+    .keyboard{grid-area:kb;margin-top:6px;}
+    .key{height:clamp(30px, calc((100dvh - 170px) / 3), 52px);max-width:none;}
+    .cell .letter{font-size:clamp(14px, 5.5dvh, 28px);}
+    .win-overlay{overflow-y:auto;justify-content:flex-start;}
   }
 </style>
 </head>
