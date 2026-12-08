@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The GG Mini · Wednesday email</title>
+<!-- The GG Mini Wednesday email: sign up (email.html) or change/stop (email.html?t=<token>, the link in every email).
+     Sign-ups live in Firestore ggMini_subs/<random token>; the rules let a doc be read only by its exact token, never
+     listed, so nobody can collect the addresses. The email itself is sent by mailer/send.mjs (GitHub Actions). -->
+<style>
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;background:#fff;color:#000;
+    font-family:-apple-system,BlinkMacSystemFont,"Helvetica Neue",Helvetica,Arial,sans-serif;}
+  .app{max-width:420px;margin:0 auto;padding:18px 14px 28px;}
+  .masthead{text-align:center;margin-bottom:18px;}
+  .masthead .kicker{font-size:11px;letter-spacing:2px;text-transform:uppercase;color:#767676;font-weight:600;}
+  .masthead h1{font-family:"Times New Roman",Georgia,serif;font-weight:700;font-size:34px;margin:2px 0 0;letter-spacing:.5px;}
+  .masthead .sub{font-size:12px;color:#767676;margin-top:4px;}
+  p{font-size:15px;line-height:1.5;}
+  .card{background:#f6f6f6;border-radius:6px;padding:14px;}
+  label{display:block;font-size:13px;font-weight:600;margin:12px 0 4px;}
+  input[type=text],input[type=email]{width:100%;font:inherit;font-size:16px;padding:10px 12px;border:1px solid #d3d6da;border-radius:6px;background:#fff;}
+  .consent{display:flex;gap:8px;align-items:flex-start;font-weight:400;font-size:14px;line-height:1.4;margin-top:14px;}
+  .consent input{margin-top:3px;}
+  button{display:block;width:100%;margin-top:16px;font:inherit;font-weight:700;font-size:15px;padding:12px;border:0;border-radius:999px;background:#000;color:#fff;cursor:pointer;}
+  button.ghost{background:#fff;color:#000;border:1px solid #000;}
+  button:disabled{opacity:.5;cursor:default;}
+  .msg{font-size:14px;color:#555;text-align:center;min-height:1em;}
+  .foot{font-size:12px;color:#767676;text-align:center;margin-top:22px;}
+  .foot a{color:#000;}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="masthead">
+    <div class="kicker">Crossword</div>
+    <h1>The GG Mini</h1>
+    <div class="sub">Wednesday email</div>
+  </div>
+  <div id="main"><p class="msg">One moment…</p></div>
+  <div class="foot"><a href="archive.html">Archive &amp; high scores</a></div>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.13.2/firebase-app.js";
+import { getFirestore, doc, getDoc, setDoc, updateDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.13.2/firebase-firestore.js";
+
+const db = getFirestore(initializeApp({
+  apiKey: "AIzaSyDPRO3fS8hrhU2Mbe17U9TEgx1IR3ig3T0",
+  authDomain: "gg-mini-crossword.firebaseapp.com",
+  projectId: "gg-mini-crossword",
+  storageBucket: "gg-mini-crossword.firebasestorage.app",
+  messagingSenderId: "1059859771208",
+  appId: "1:1059859771208:web:43d0f51b589e903a9dcd7d"
+}));
+const SUBS = 'ggMini_subs';
+const main = document.getElementById('main');
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const newToken = () => { const a = new Uint8Array(18); crypto.getRandomValues(a); return Array.from(a, b => b.toString(36).padStart(2, '0')).join('').slice(0, 28); };
+const ABOUT = 'A short email <b>every Wednesday at 8 am</b> (Toronto time) when a new GG Mini crossword unlocks: the puzzle, one teaser clue and a link to play. Nothing else, and you can stop it any time.';
+
+/* ---------- sign up ---------- */
+function signUp() {
+  main.innerHTML = `<p>${ABOUT}</p>
+    <form class="card" id="f">
+      <label for="name">Your name</label><input type="text" id="name" required maxlength="60" autocomplete="name">
+      <label for="email">Your email</label><input type="email" id="email" required maxlength="190" autocomplete="email">
+      <label class="consent"><input type="checkbox" id="consent" required> Yes, please email me when a new GG Mini is out. I can unsubscribe at any time.</label>
+      <button id="go">Sign me up</button>
+      <p class="msg" id="msg"></p>
+    </form>`;
+  const f = document.getElementById('f'), msg = document.getElementById('msg'), go = document.getElementById('go');
+  f.onsubmit = async e => {
+    e.preventDefault();
+    const name = document.getElementById('name').value.trim(), email = document.getElementById('email').value.trim().toLowerCase(), t = newToken();
+    go.disabled = true; msg.textContent = 'One moment…';
+    try {
+      await setDoc(doc(db, SUBS, t), { name, email, consent: true, created: serverTimestamp() });
+      main.innerHTML = `<div class="card"><p><b>Thanks, ${esc(name)}!</b> You're signed up. The first email comes on the next Wednesday a puzzle unlocks.</p>
+        <p style="font-size:13px;color:#555">Every email has a link to change or stop it. Yours is also <a href="?t=${t}" style="color:#000">here</a>, if you'd like to keep it.</p></div>`;
+    } catch (err) {
+      go.disabled = false;
+      msg.textContent = err.code === 'permission-denied' ? "Hmm, that didn't go through. Please check the email address." : 'No connection. Please try again in a moment.';
+    }
+  };
+}
+
+/* ---------- change or stop (the link in every email) ---------- */
+async function manage(t) {
+  let d = null;
+  try { const s = await getDoc(doc(db, SUBS, t)); d = s.exists() ? s.data() : null; } catch { }
+  if (!d) { main.innerHTML = `<p>This link doesn't match a subscription (it may have been mistyped). You can <a href="email.html" style="color:#000">sign up again here</a>.</p>`; return; }
+  const draw = () => {
+    main.innerHTML = `<p>Hello ${esc(d.name)}! ${d.unsubscribed
+        ? `The Wednesday email is <b>off</b> for <b>${esc(d.email)}</b>.`
+        : `The Wednesday email goes to <b>${esc(d.email)}</b>.`}</p>
+      <p style="font-size:13px;color:#555">${ABOUT}</p>
+      <button id="b" class="${d.unsubscribed ? '' : 'ghost'}">${d.unsubscribed ? 'Start the emails again' : 'Stop these emails'}</button>
+      <p class="msg" id="msg"></p>`;
+    document.getElementById('b').onclick = async () => {
+      const msg = document.getElementById('msg'), want = !d.unsubscribed;
+      msg.textContent = 'One moment…';
+      try { await updateDoc(doc(db, SUBS, t), { unsubscribed: want }); d.unsubscribed = want; draw();
+        document.getElementById('msg').textContent = want ? '✓ Done: no more emails. You can switch them back on here any time.' : '✓ Done: see you on Wednesday!';
+      } catch { msg.textContent = "That didn't save. Please try again."; }
+    };
+  };
+  draw();
+}
+
+const t = new URLSearchParams(location.search).get('t');
+t ? manage(t) : signUp();
+</script>
+</body>
+</html>

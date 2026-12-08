@@ -1,0 +1,32 @@
+# The GG Mini Wednesday email (mailer/send.mjs), 8 am Toronto time. The job works out Toronto time itself:
+# these UTC hours cover both EST (UTC-5, 13:00) and EDT (UTC-4, 12:00); the other run does nothing.
+name: Wednesday email
+on:
+  schedule:
+    - cron: '0 12,13 * * 3'
+  workflow_dispatch:
+    inputs:
+      test_to:
+        description: 'Send one test email to this address only'
+        required: true
+      date:
+        description: 'Puzzle date for the test, YYYY-MM-DD (blank = the newest puzzle already out)'
+        required: false
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mailer
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install --no-audit --no-fund
+      - run: node send.mjs ${{ inputs.test_to && format('--test={0}', inputs.test_to) || '' }} ${{ inputs.date && format('--date={0}', inputs.date) || '' }}
+        env:
+          GMAIL_USER: ${{ secrets.GMAIL_USER }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          FIREBASE_SA: ${{ secrets.FIREBASE_SA }}
+          LIST: ${{ secrets.LIST }}
