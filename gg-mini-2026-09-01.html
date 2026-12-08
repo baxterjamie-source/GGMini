@@ -537,7 +537,8 @@ function saveProgress(){
   try{
     localStorage.setItem(STORAGE_KEY, JSON.stringify({
       grid: state.grid,
-      elapsedMs: Date.now() - state.startTime,
+      // once solved, the time is frozen (2026-12-08: it used to grow by the time the page stayed open after solving)
+      elapsedMs: (state.solved && typeof state.solvedTimeMs === 'number') ? state.solvedTimeMs : Date.now() - state.startTime,
       solved: state.solved
     }));
   }catch(e){ /* storage unavailable — fail silently */ }
@@ -556,6 +557,7 @@ function loadProgress(){
     }
     if(data && data.solved){
       state.solved = true;
+      if(typeof data.elapsedMs === 'number') state.solvedTimeMs = data.elapsedMs;
     }
   }catch(e){ /* corrupt or unavailable — start fresh */ }
 }
