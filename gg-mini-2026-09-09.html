@@ -804,6 +804,7 @@ function checkAutoComplete(){
   if(allCorrect && !state.solved){
     state.solved = true;
     state.solvedTimeMs = Date.now() - state.startTime;
+    syncSolve();   // saves this solve's time in Firestore
     clearInterval(state.timerInterval);
     document.getElementById('winTime').textContent = MSG.winTime(timerEl.textContent);
     document.getElementById('winOverlay').classList.add('show');
@@ -940,6 +941,58 @@ async function submitScore(initials, timeMs){
 
   await batch.commit();
 }
+
+// ---------- This device's solve, saved in Firestore (owner, 8 Dec 2026) ----------
+// Every solve is saved as solves/<puzzle>::<device token> with its time (score or not), and read back on each
+// visit, so the device always shows its real solve time. A solve from before this is repaired: the device's lock
+// and its leaderboard score were written in one batch, so they share a server time; that score's time is used.
+function applySolveTime(ms){
+  if(typeof ms !== 'number' || !(ms > 0)) return;
+  const wasSolved = state.solved;
+  state.solved = true;
+  state.solvedTimeMs = ms;
+  state.startTime = Date.now() - ms;
+  clearInterval(state.timerInterval);
+  if(!wasSolved){ state.grid = SOLUTION.map(row=>row.map(ch=>ch==='#' ? '' : ch)); render(); }
+  tick();
+  saveProgress();
+}
+async function syncSolve(){
+  if(!RELEASED) return;
+  const token = getDeviceToken();
+  if(!token) return;
+  const id = PUZZLE_ID + '::' + token;
+  try{
+    const { db, fs } = await getFirebase();
+    const snap = await fs.getDoc(fs.doc(db, 'solves', id));
+    if(snap.exists()){ applySolveTime(snap.data().timeMs); return; }
+    if(!state.solved && !hasScored()) return;          // not solved on this device yet
+    let ms = null, repaired = false;
+    try{
+      const lock = await fs.getDoc(fs.doc(db, 'deviceLocks', id));
+      const t = lock.exists() && lock.data().createdAt ? lock.data().createdAt.toMillis() : null;
+      if(t !== null){
+        const scores = await fs.getDocs(fs.query(fs.collection(db, 'scores'), fs.where('puzzleId', '==', PUZZLE_ID)));
+        let best = null;
+        scores.forEach(d=>{
+          const c = d.data().createdAt;
+          if(!c || typeof d.data().timeMs !== 'number') return;
+          const diff = Math.abs(c.toMillis() - t);
+          if(diff <= 2000 && (!best || diff < best.diff)) best = { diff, ms: d.data().timeMs };
+        });
+        if(best){ ms = best.ms; repaired = true; }
+      }
+    }catch(e){ /* no lock to read: use this device's own time */ }
+    if(ms === null && state.solved) ms = state.solvedTimeMs;
+    if(typeof ms !== 'number' || !(ms > 0)) return;
+    ms = Math.round(ms);
+    const rec = { puzzleId: PUZZLE_ID, token, timeMs: ms, createdAt: fs.serverTimestamp() };
+    if(repaired) rec.repaired = true;
+    await fs.setDoc(fs.doc(db, 'solves', id), rec);
+    applySolveTime(ms);
+  }catch(e){ /* offline: tried again on the next visit */ }
+}
+syncSolve();
 
 async function loadTopScores(max){
   const { db, fs } = await getFirebase();
