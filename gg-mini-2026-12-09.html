@@ -17,8 +17,7 @@
     --border-gray:#d3d6da;
   }
   html{
-    overflow-y:scroll;
-    scrollbar-gutter:stable;
+    overflow-y:auto;
   }
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
   html,body{
@@ -29,19 +28,28 @@
   }
   body{
     width:100%;
-    display:flex;align-items:center;justify-content:center;
+    display:flex;justify-content:center;
   }
+  /* One screen, no scrolling (owner, 8 Dec 2026): the app is exactly the window's height; the title, clue bar and
+     keyboard take what they need and the grid gets the rest (at most 80% of the width), on phones and computers. */
   .app{
+    --appw:min(100vw, 420px);
     width:100%;
-    max-width:420px;
-    padding:18px 14px 28px;
+    max-width:var(--appw);
+    height:100vh;
+    height:100dvh;
+    padding:10px 12px max(10px, env(safe-area-inset-bottom));
+    display:flex;
+    flex-direction:column;
   }
+  @media (min-width:700px){ .app{ --appw:min(100vw, 640px); } }   /* computers: a bigger grid when the height allows */
   .masthead{
+    flex:0 0 auto;
     text-align:center;
-    margin-bottom:10px;
+    margin-bottom:8px;
   }
   .masthead .kicker{
-    font-size:11px;
+    font-size:10px;
     letter-spacing:2px;
     text-transform:uppercase;
     color:#767676;
@@ -50,28 +58,67 @@
   .masthead h1{
     font-family:"Times New Roman",Georgia,serif;
     font-weight:700;
-    font-size:34px;
-    margin:2px 0 0;
+    font-size:24px;
+    margin:0;
     letter-spacing:0.5px;
+    line-height:1.15;
+  }
+  .date-row{
+    display:grid;
+    grid-template-columns:1fr auto 1fr;
+    align-items:center;
+    margin-top:2px;
   }
   .masthead .puzzle-date{
+    grid-column:2;
     font-size:12px;
     color:#767676;
-    margin-top:4px;
   }
-  .meta-row{
-    display:flex;
-    justify-content:flex-end;
-    align-items:center;
-    font-size:13px;
-    color:#555;
-    margin:10px 2px 14px;
+  #timer{
+    grid-column:3;
+    justify-self:end;
+    font-size:14px;
+    font-weight:600;
+    color:#000;
     font-variant-numeric:tabular-nums;
   }
-  #timer{font-weight:600;color:#000;}
+  .app.locked #timer{visibility:hidden;}
+  .kb-toggle{
+    display:none;
+    grid-column:1;
+    grid-row:1;
+    justify-self:start;
+    font-family:inherit;
+    font-size:12px;
+    font-weight:600;
+    color:#000;
+    background:#fff;
+    border:1px solid #000;
+    border-radius:20px;
+    padding:4px 10px;
+    cursor:pointer;
+  }
+  .kb-toggle[aria-pressed="true"]{background:#000;color:#fff;}
+  .app.locked .kb-toggle{visibility:hidden;}
+  /* computers: the keyboard is optional (touch devices never match this, so they always keep it) */
+  @media (hover:hover) and (pointer:fine){
+    .kb-toggle{display:inline-block;}
+    .app:not(.kb-on) .keyboard{display:none;}
+    /* the page is as wide as the grid can be tall, and the grid fills it, so the title, grid and clue bar line up */
+    .app{ --appw:min(100vw, 640px, calc(100dvh - 130px)); }
+    .app .grid-wrap{ width:min(100cqw, 100cqh); }
+  }
 
+  .grid-area{
+    flex:1 1 auto;
+    min-height:0;
+    container-type:size;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+  }
   .grid-wrap{
-    width:100%;
+    width:min(80cqw, 100cqh);
     aspect-ratio:1/1;
     margin:0 auto;
     border:2px solid var(--line);
@@ -108,7 +155,7 @@
     line-height:1;
   }
   .cell .letter{
-    font-size:clamp(18px,5.4vw,28px);
+    font-size:clamp(14px, min(4.6vw, 3.6vh), 28px);
     font-weight:500;
     color:#000;
     text-transform:uppercase;
@@ -117,7 +164,8 @@
   .cell.correct-flash .letter{color:#1a7a1a;}
 
   .clue-bar{
-    margin-top:14px;
+    flex:0 0 auto;
+    margin-top:10px;
     background:var(--gray);
     border-radius:6px;
     padding:12px 14px;
@@ -315,19 +363,22 @@
   #sr-live{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);}
 
   .keyboard{
-    margin-top:16px;
+    flex:0 0 auto;
+    margin-top:10px;
     user-select:none;
   }
   .kb-row{
     display:flex;
     justify-content:center;
-    gap:5px;
+    gap:4px;
     margin-bottom:6px;
   }
+  .kb-row:last-child{margin-bottom:0;}
   .key{
     flex:1;
-    max-width:32px;
-    height:42px;
+    max-width:58px;
+    /* as tall as the space left under an 80%-wide grid allows (the title, clue bar and gaps take ~164px) */
+    height:clamp(44px, calc((100dvh - 164px - 0.8 * (var(--appw) - 24px)) / 3), 60px);
     display:flex;
     align-items:center;
     justify-content:center;
@@ -335,7 +386,7 @@
     border:1px solid var(--border-gray);
     border-radius:5px;
     font-family:inherit;
-    font-size:14px;
+    font-size:18px;
     font-weight:600;
     color:#000;
     cursor:pointer;
@@ -343,9 +394,9 @@
   }
   .key:active{background:var(--border-gray);}
   .key.wide{
-    flex:1.8;
-    max-width:56px;
-    font-size:16px;
+    flex:1.6;
+    max-width:94px;
+    font-size:20px;
   }
 </style>
 </head>
@@ -354,10 +405,11 @@
   <div class="masthead">
     <div class="kicker">Crossword</div>
     <h1>The GG Mini</h1>
-    <div class="puzzle-date">December 9, 2026 · Puzzle 17</div>
-  </div>
-  <div class="meta-row">
-    <span id="timer">0:00</span>
+    <div class="date-row">
+      <button type="button" class="kb-toggle" id="kbToggle" aria-pressed="false">⌨ Keyboard</button>
+      <div class="puzzle-date">December 9, 2026 · Puzzle 17</div>
+      <span id="timer">0:00</span>
+    </div>
   </div>
 
   <div class="locked-message" id="lockedMessage">
@@ -365,8 +417,10 @@
     This puzzle hasn't unlocked yet.<br>Check back on the date above!
   </div>
 
-  <div class="grid-wrap">
-    <div class="grid" id="grid"></div>
+  <div class="grid-area">
+    <div class="grid-wrap">
+      <div class="grid" id="grid"></div>
+    </div>
   </div>
 
   <div class="clue-bar">
@@ -688,6 +742,22 @@ function buildKeyboard(){
   });
 }
 buildKeyboard();
+
+// Computers (mouse/trackpad, owner 8 Dec 2026): the on-screen keyboard starts hidden; the "⌨ Keyboard" button shows it,
+// remembered on that computer. Touch devices always have it (the CSS only hides it for (hover:hover) and (pointer:fine)).
+const kbToggle = document.getElementById('kbToggle');
+function setKeyboard(on){
+  document.querySelector('.app').classList.toggle('kb-on', on);
+  kbToggle.setAttribute('aria-pressed', on ? 'true' : 'false');
+  kbToggle.title = on ? 'Hide the on-screen keyboard' : 'Show the on-screen keyboard';
+}
+setKeyboard(localStorage.getItem('gg-mini-keyboard') === 'on');
+kbToggle.addEventListener('click', ()=>{
+  const on = !document.querySelector('.app').classList.contains('kb-on');
+  setKeyboard(on);
+  try{ localStorage.setItem('gg-mini-keyboard', on ? 'on' : 'off'); }catch(e){}
+  kbToggle.blur();   // so Space / Enter go to the puzzle, not the button
+});
 
 // ---------- Physical keyboard support (desktop) ----------
 document.addEventListener('keydown', (e)=>{
