@@ -841,6 +841,7 @@ document.addEventListener('visibilitychange', ()=>{
 
 // ---- Win animation (start) ----
 const WIN_ART = [];
+const HAS_WIN_ANIM = true;
 // Celebration win animation "wave" (owner, 2026-11-16: spoiler-free celebrations, not tied to the answers).
 // The squares of the grid hop and flash gold in a wave from corner to corner, twice, while confetti showers
 // down over the puzzle. About 4.5 s. playWinArt(gridEl, svgs, done) calls done() at the end. (svgs is not used.)
@@ -886,6 +887,46 @@ function playWinArt(gridEl, svgs, done){
   })(start);
 }
 // ---- Win animation (end) ----
+
+// ---------- Replay the win animation (owner, 8 Dec 2026) ----------
+// Once the puzzle is solved, the win animation plays again every time the page is opened or refreshed, whenever the
+// grid is tapped, and from a "↻ Replay" button in the middle of the grid. Only on pages with an animation
+// (HAS_WIN_ANIM, set by gg.js next to WIN_ART), and not for reduced-motion users. The score form isn't shown again.
+(function(){
+  if(typeof HAS_WIN_ANIM === 'undefined' || !HAS_WIN_ANIM) return;
+  if(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const wrap = gridEl.closest('.grid-wrap') || gridEl.parentNode;
+  const css = document.createElement('style');
+  css.textContent = '.grid-wrap{position:relative;}' +
+    '.replay-btn{display:none;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:5;align-items:center;gap:6px;' +
+    'font-family:inherit;font-size:15px;font-weight:700;padding:10px 18px;border:0;border-radius:999px;background:rgba(0,0,0,.85);color:#fff;' +
+    'cursor:pointer;box-shadow:0 2px 12px rgba(0,0,0,.3);white-space:nowrap;}' +
+    '.replay-btn .ic{font-size:19px;line-height:1;}' +
+    '.grid-wrap.can-replay .replay-btn{display:inline-flex;}.grid-wrap.can-replay{cursor:pointer;}';
+  document.head.appendChild(css);
+  const btn = document.createElement('button');
+  btn.type = 'button'; btn.className = 'replay-btn';
+  btn.innerHTML = '<span class="ic">↻</span>Replay';
+  btn.setAttribute('aria-label', 'Replay the win animation');
+  wrap.appendChild(btn);
+  let playing = false;
+  const refresh = () => wrap.classList.toggle('can-replay', !!state.solved && !playing);
+  // Every play (the first solve too) goes through here, so the button hides while an animation runs.
+  const basePlay = playWinArt;
+  playWinArt = function(g, s, done){
+    playing = true; refresh();
+    basePlay(g, s, () => { playing = false; refresh(); done && done(); });
+  };
+  function replay(){
+    if(!state.solved || playing) return;
+    if(document.getElementById('winOverlay').classList.contains('show')) return;
+    playWinArt(gridEl, WIN_ART, null);
+  }
+  // A tap anywhere on a solved grid replays it (and doesn't move the selection).
+  wrap.addEventListener('click', e => { if(state.solved){ e.stopPropagation(); e.preventDefault(); btn.blur(); replay(); } }, true);
+  refresh();
+  if(RELEASED && state.solved) setTimeout(replay, 450);   // coming back to a solved puzzle
+})();
 
 // ---------- High scores (Firebase) ----------
 const firebaseConfig = {

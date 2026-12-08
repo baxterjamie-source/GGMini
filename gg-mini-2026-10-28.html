@@ -844,6 +844,7 @@ document.addEventListener('visibilitychange', ()=>{
 
 // ---- Win animation (start) ----
 const WIN_ART = ["<svg viewBox=\"0 0 100 100\" xmlns=\"http://www.w3.org/2000/svg\"> <path d=\"M47 22 C46 14 50 8 57 6 L59 11 C54 13 53 17 54 22 Z\" fill=\"#4f8a2b\" stroke=\"#2b2118\" stroke-width=\"2.5\" stroke-linejoin=\"round\"/> <ellipse cx=\"30\" cy=\"60\" rx=\"21\" ry=\"29\" fill=\"#e9781a\" stroke=\"#2b2118\" stroke-width=\"3\"/> <ellipse cx=\"70\" cy=\"60\" rx=\"21\" ry=\"29\" fill=\"#e9781a\" stroke=\"#2b2118\" stroke-width=\"3\"/> <ellipse cx=\"50\" cy=\"60\" rx=\"23\" ry=\"31\" fill=\"#f59a2c\" stroke=\"#2b2118\" stroke-width=\"3\"/> <path d=\"M30 50 L40 38 L45 52 Z M70 50 L60 38 L55 52 Z\" fill=\"#ffd54a\" stroke=\"#2b2118\" stroke-width=\"2.5\" stroke-linejoin=\"round\"/> <path d=\"M47 60 L50 54 L53 60 Z\" fill=\"#ffd54a\" stroke=\"#2b2118\" stroke-width=\"2\" stroke-linejoin=\"round\"/> <path d=\"M27 68 Q50 88 73 68 L66 70 L62 76 L57 71 L50 79 L43 71 L38 76 L34 70 Z\" fill=\"#ffd54a\" stroke=\"#2b2118\" stroke-width=\"2.5\" stroke-linejoin=\"round\"/> </svg>","<svg viewBox=\"0 0 100 100\" xmlns=\"http://www.w3.org/2000/svg\"> <path d=\"M8 66 L92 66\" stroke=\"#8a5a2b\" stroke-width=\"7\" stroke-linecap=\"round\"/> <path d=\"M6 60 l-3 -6 M6 66 l-5 0 M6 72 l-3 6 M94 60 l3 -6 M94 66 l5 0 M94 72 l3 6\" stroke=\"#e2b23c\" stroke-width=\"3\" stroke-linecap=\"round\"/> <path d=\"M30 60 L70 60 L78 97 L22 97 Z\" fill=\"#4a78c2\" stroke=\"#2b2118\" stroke-width=\"3\" stroke-linejoin=\"round\"/> <rect x=\"52\" y=\"74\" width=\"12\" height=\"11\" fill=\"#d9534f\" stroke=\"#2b2118\" stroke-width=\"2\" transform=\"rotate(-8 58 79)\"/> <path d=\"M36 50 l-4 10 M42 54 l-1 9 M58 54 l1 9 M64 50 l4 10\" stroke=\"#e2b23c\" stroke-width=\"3\" stroke-linecap=\"round\"/> <circle cx=\"50\" cy=\"42\" r=\"18\" fill=\"#e9cf96\" stroke=\"#2b2118\" stroke-width=\"3\"/> <path d=\"M40 38 l6 6 M46 38 l-6 6 M54 38 l6 6 M60 38 l-6 6\" stroke=\"#2b2118\" stroke-width=\"2.5\" stroke-linecap=\"round\"/> <path d=\"M47 46 L53 46 L50 51 Z\" fill=\"#e9781a\" stroke=\"#2b2118\" stroke-width=\"1.8\" stroke-linejoin=\"round\"/> <path d=\"M40 53 Q50 60 60 53\" fill=\"none\" stroke=\"#2b2118\" stroke-width=\"2.2\" stroke-linecap=\"round\"/> <path d=\"M43 54 l-1 3 M47 56 l0 3 M53 56 l0 3 M57 54 l1 3\" stroke=\"#2b2118\" stroke-width=\"1.6\" stroke-linecap=\"round\"/> <ellipse cx=\"50\" cy=\"27\" rx=\"30\" ry=\"6\" fill=\"#7a4a22\" stroke=\"#2b2118\" stroke-width=\"3\"/> <path d=\"M35 27 L39 6 L61 6 L65 27 Z\" fill=\"#8f5a2a\" stroke=\"#2b2118\" stroke-width=\"3\" stroke-linejoin=\"round\"/> <path d=\"M36.5 20 L63.5 20 L64.6 25 L35.4 25 Z\" fill=\"#c0392b\"/> <path d=\"M22 29 l-4 5 M26 31 l-2 6 M74 31 l2 6 M78 29 l4 5\" stroke=\"#e2b23c\" stroke-width=\"3\" stroke-linecap=\"round\"/> </svg>","<svg viewBox=\"0 0 100 100\" xmlns=\"http://www.w3.org/2000/svg\"> <defs><clipPath id=\"gg-cc\"><path d=\"M50 6 C60 6 84 70 85 84 C86 95 14 95 15 84 C16 70 40 6 50 6 Z\"/></clipPath></defs> <g clip-path=\"url(#gg-cc)\"> <rect x=\"0\" y=\"0\" width=\"100\" height=\"100\" fill=\"#fbfaf4\"/> <rect x=\"0\" y=\"34\" width=\"100\" height=\"34\" fill=\"#f28a1e\"/> <rect x=\"0\" y=\"68\" width=\"100\" height=\"40\" fill=\"#fbd23a\"/> </g> <path d=\"M50 6 C60 6 84 70 85 84 C86 95 14 95 15 84 C16 70 40 6 50 6 Z\" fill=\"none\" stroke=\"#2b2118\" stroke-width=\"3\" stroke-linejoin=\"round\"/> <path d=\"M44 18 C40 28 36 40 33 52\" stroke=\"#fff\" stroke-width=\"4\" stroke-linecap=\"round\" opacity=\".7\" fill=\"none\"/> </svg>","<svg viewBox=\"0 0 100 100\" xmlns=\"http://www.w3.org/2000/svg\"> <path d=\"M20 62 L4 74 L10 78 L4 86 L26 72 Z\" fill=\"#23232e\" stroke=\"#2b2118\" stroke-width=\"2.5\" stroke-linejoin=\"round\"/> <ellipse cx=\"46\" cy=\"60\" rx=\"28\" ry=\"20\" fill=\"#2d2d3a\" stroke=\"#2b2118\" stroke-width=\"3\"/> <path d=\"M30 54 Q46 44 62 58 Q48 72 26 66 Z\" fill=\"#3c3c4e\" stroke=\"#2b2118\" stroke-width=\"2.5\" stroke-linejoin=\"round\"/> <circle cx=\"70\" cy=\"40\" r=\"15\" fill=\"#2d2d3a\" stroke=\"#2b2118\" stroke-width=\"3\"/> <path d=\"M83 36 L98 42 L83 47 Z\" fill=\"#f2b632\" stroke=\"#2b2118\" stroke-width=\"2.5\" stroke-linejoin=\"round\"/> <circle cx=\"73\" cy=\"36\" r=\"5\" fill=\"#fff\" stroke=\"#2b2118\" stroke-width=\"1.5\"/><circle cx=\"74.5\" cy=\"36\" r=\"2.4\" fill=\"#2b2118\"/> <path d=\"M44 79 L42 92 M42 92 l-5 3 M42 92 l4 3 M54 79 L55 92 M55 92 l-5 3 M55 92 l4 3\" stroke=\"#f2b632\" stroke-width=\"3\" stroke-linecap=\"round\"/> </svg>"];
+const HAS_WIN_ANIM = true;
 // The themed win animation (owner, 2026-10-12): cartoon objects from the puzzle rise out of the grid half a
 // second apart, each flying to its own part of the screen and growing, then bursting into a puff of smoke.
 // About 3 s each. playWinArt(gridEl, svgs, done) calls done() when the last puff has cleared.
@@ -906,6 +907,46 @@ function puff(layer, cx, cy, size, delay = 0){
   }
 }
 // ---- Win animation (end) ----
+
+// ---------- Replay the win animation (owner, 8 Dec 2026) ----------
+// Once the puzzle is solved, the win animation plays again every time the page is opened or refreshed, whenever the
+// grid is tapped, and from a "↻ Replay" button in the middle of the grid. Only on pages with an animation
+// (HAS_WIN_ANIM, set by gg.js next to WIN_ART), and not for reduced-motion users. The score form isn't shown again.
+(function(){
+  if(typeof HAS_WIN_ANIM === 'undefined' || !HAS_WIN_ANIM) return;
+  if(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const wrap = gridEl.closest('.grid-wrap') || gridEl.parentNode;
+  const css = document.createElement('style');
+  css.textContent = '.grid-wrap{position:relative;}' +
+    '.replay-btn{display:none;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:5;align-items:center;gap:6px;' +
+    'font-family:inherit;font-size:15px;font-weight:700;padding:10px 18px;border:0;border-radius:999px;background:rgba(0,0,0,.85);color:#fff;' +
+    'cursor:pointer;box-shadow:0 2px 12px rgba(0,0,0,.3);white-space:nowrap;}' +
+    '.replay-btn .ic{font-size:19px;line-height:1;}' +
+    '.grid-wrap.can-replay .replay-btn{display:inline-flex;}.grid-wrap.can-replay{cursor:pointer;}';
+  document.head.appendChild(css);
+  const btn = document.createElement('button');
+  btn.type = 'button'; btn.className = 'replay-btn';
+  btn.innerHTML = '<span class="ic">↻</span>Replay';
+  btn.setAttribute('aria-label', 'Replay the win animation');
+  wrap.appendChild(btn);
+  let playing = false;
+  const refresh = () => wrap.classList.toggle('can-replay', !!state.solved && !playing);
+  // Every play (the first solve too) goes through here, so the button hides while an animation runs.
+  const basePlay = playWinArt;
+  playWinArt = function(g, s, done){
+    playing = true; refresh();
+    basePlay(g, s, () => { playing = false; refresh(); done && done(); });
+  };
+  function replay(){
+    if(!state.solved || playing) return;
+    if(document.getElementById('winOverlay').classList.contains('show')) return;
+    playWinArt(gridEl, WIN_ART, null);
+  }
+  // A tap anywhere on a solved grid replays it (and doesn't move the selection).
+  wrap.addEventListener('click', e => { if(state.solved){ e.stopPropagation(); e.preventDefault(); btn.blur(); replay(); } }, true);
+  refresh();
+  if(RELEASED && state.solved) setTimeout(replay, 450);   // coming back to a solved puzzle
+})();
 
 // ---------- High scores (Firebase) ----------
 const firebaseConfig = {
