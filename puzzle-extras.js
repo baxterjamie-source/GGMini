@@ -1,7 +1,8 @@
 // The GG Mini: extras shared by every puzzle page (owner, 11 Dec 2026). Loaded at the end of each page, after the
 // page's own script, so it can use the page's state, SOLUTION, render(), saveProgress() and so on.
 //   1. "‹ Archive" button: on the date line, left of the Keyboard button (older pages: left of the timer). No extra height.
-//   2. Hint button: appears when every square is filled but something is wrong. It draws a thick red box around ONE
+//   2. Hint button: always shown while solving; pressed before every square is filled (or with no hints left) it
+//      shows a short note explaining the rules. Once the grid is full but wrong, it draws a thick red box around ONE
 //      wrong word for 5 s (picked at random when several are wrong, so the player can't tell which letter is off).
 //      Pressing again shows the same word until it is fixed; then the next hint can show another. 3 words per puzzle
 //      (a replay gets its own 3). Free: no time added.
@@ -32,6 +33,11 @@
     '  border-radius:20px;padding:2px 9px;margin:-4px 0;cursor:pointer;text-decoration:none;white-space:nowrap;}',
     '.gg-hint{display:none;color:#b0201c;border:2px solid #d0302b;padding:1px 8px;}',
     '.gg-hint.show{display:inline-block;}',
+    '.gg-hint.spent{opacity:.55;}',
+    '.gg-pop{position:fixed;z-index:20;width:230px;max-width:calc(100vw - 20px);background:#fff;border:2px solid #d0302b;border-radius:10px;',
+    '  padding:10px 12px;font-size:13px;line-height:1.45;color:#000;text-align:left;box-shadow:0 4px 16px rgba(0,0,0,.18);}',
+    '.gg-pop b{display:block;margin-bottom:3px;}',
+    '.gg-pop p{margin:6px 0 0;}',
     '.meta-row .gg-archive{margin-right:auto;}',
     '.meta-row .gg-hint{margin-right:8px;}',
     '.grid-wrap{position:relative;}',
@@ -100,12 +106,34 @@
     const h = hints();
     const cur = wordOf(h.cur);
     const pending = cur && !isRight(cur);          // the word already shown is still wrong: showing it again is free
-    const show = RELEASED && !state.solved && gridFull() && (pending || h.used < HINT_MAX);
-    hintBtn.classList.toggle('show', !!show);
+    // Always there while solving (owner, 11 Dec 2026); pressed before the grid is full, it explains itself in a note.
+    hintBtn.classList.toggle('show', !!(RELEASED && !state.solved));
     const left = HINT_MAX - h.used;
+    hintBtn.classList.toggle('spent', !pending && left <= 0);
     hintBtn.textContent = pending ? 'Hint' : 'Hint (' + left + ')';
     hintBtn.title = pending ? 'Show the word again' : left + ' hint' + (left===1 ? '' : 's') + ' left: each one outlines a word with a mistake';
   }
+  let pop = null, popTimer = null;
+  function closeNote(){ if(pop){ pop.remove(); pop = null; } clearTimeout(popTimer); }
+  function note(html){
+    closeNote();
+    pop = document.createElement('div');
+    pop.className = 'gg-pop';
+    pop.setAttribute('role', 'status');
+    pop.innerHTML = html;
+    document.body.appendChild(pop);
+    const b = hintBtn.getBoundingClientRect();
+    const w = pop.offsetWidth;
+    pop.style.top = (b.bottom + 8) + 'px';
+    pop.style.left = Math.max(10, Math.min(window.innerWidth - w - 10, b.right - w + 20)) + 'px';
+    say(pop.textContent);
+    popTimer = setTimeout(closeNote, 8000);
+  }
+  // a tap anywhere (but on the Hint button itself) closes the note
+  document.addEventListener('pointerdown', e => { if(pop && !hintBtn.contains(e.target)) closeNote(); }, true);
+  window.addEventListener('resize', closeNote);
+  const rulesHtml = left => '<p>You get ' + HINT_MAX + ' hints per puzzle' + (left < HINT_MAX ? ' (' + left + ' left)' : '') +
+    '. Pressing again shows the same word until you fix it.</p>';
   let box = null, boxTimer = null;
   function outline(w){
     if(box) box.remove();
@@ -126,11 +154,16 @@
   }
   hintBtn.addEventListener('click', () => {
     hintBtn.blur();
-    if(state.solved || !gridFull()) return;
+    if(state.solved) return;
+    if(pop){ closeNote(); return; }                   // a second tap on the button closes its note
     const h = hints();
+    if(!gridFull()){
+      note('<b>Fill in every square first.</b>Then Hint puts a red box around one word that has a mistake, for 5 seconds.' + rulesHtml(HINT_MAX - h.used));
+      return;
+    }
     let w = wordOf(h.cur);
     if(!w || isRight(w)){
-      if(h.used >= HINT_MAX) return;
+      if(h.used >= HINT_MAX){ note('<b>No hints left.</b>You’ve used all ' + HINT_MAX + ' hints for this puzzle. Keep going, you’re close!'); return; }
       const wrong = words.filter(x => !isRight(x));
       if(!wrong.length) return;
       w = wrong[Math.floor(Math.random() * wrong.length)];
