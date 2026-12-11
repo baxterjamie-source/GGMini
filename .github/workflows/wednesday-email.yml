@@ -1,9 +1,10 @@
 # The GG Mini Wednesday email (mailer/send.mjs), 8 am Toronto time. The job works out Toronto time itself:
-# these UTC hours cover both EST (UTC-5, 13:00) and EDT (UTC-4, 12:00); the other run does nothing.
+# 12:00/13:00 UTC is 8 am in EDT/EST. GitHub can delay or drop scheduled runs, so later backup runs follow;
+# the first run at or after 8 am Toronto sends, and the send log in Firestore stops the rest.
 name: Wednesday email
 on:
   schedule:
-    - cron: '0 12,13 * * 3'
+    - cron: '0 12,13,15,17,20 * * 3'
   workflow_dispatch:
     inputs:
       test_to:

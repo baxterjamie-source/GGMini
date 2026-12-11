@@ -36,7 +36,9 @@ if (TEST && !arg('date')) {   // a test with no date: today's puzzle, else the n
   date = (out.length ? out[out.length - 1] : pages[0]).slice(8, 18);
 }
 console.log(`Toronto ${now.date} ${now.weekday} ${now.hour}:00 · puzzle date ${date}`);
-if (!DRY && !TEST && (now.weekday !== 'Wed' || now.hour !== 8)) { console.log('not Wednesday 8 am'); process.exit(0); }
+// GitHub often starts scheduled runs late (on 9 Dec 2026 the only run came at 8 pm), so any Wednesday run from 8 am on
+// sends; the send log below makes sure only the first one does.
+if (!DRY && !TEST && (now.weekday !== 'Wed' || now.hour < 8)) { console.log('not Wednesday after 8 am'); process.exit(0); }
 
 /* ---------- the puzzle (read from its own page) ---------- */
 const PUZZLE_ID = `gg-mini-${date}`;
