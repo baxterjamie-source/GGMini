@@ -17,6 +17,8 @@
     --gold:#c9a227;
     --silver:#8a8f98;
     --bronze:#b0662e;
+    --word-blue:#c8e6ff;
+    --word-blue-edge:#9fcdf2;
   }
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
   html,body{
@@ -69,9 +71,19 @@
     padding:6px 14px;
   }
   .email-pill:active{opacity:0.7;}
+  /* Re-Play (owner, 11 Dec 2026): a button that explains the rule, and a Re-Play button on puzzles you can play again */
+  .replay-info{position:relative;display:inline-block;}
+  button.email-pill{font-family:inherit;background:#fff;cursor:pointer;margin-left:6px;}
+  .replay-pop{display:none;position:absolute;z-index:20;top:calc(100% + 8px);left:50%;transform:translateX(-50%);
+    width:min(300px, calc(100vw - 28px));background:#fff;border:2px solid #000;border-radius:10px;padding:12px 14px;
+    font-size:13px;line-height:1.5;color:#000;text-align:left;box-shadow:0 4px 16px rgba(0,0,0,.18);}
+  .replay-pop.show{display:block;}
+  .replay-pop b{display:block;font-size:14px;margin-bottom:4px;}
+  .replay-pop p{margin:6px 0 0;}
+  .play-btn.replay{background:#fff;color:#000;}
 
   .puzzle-card{
-    border:1px solid var(--border-gray);
+    border:1px solid var(--word-blue-edge);
     border-radius:10px;
     margin-bottom:18px;
     overflow:hidden;
@@ -86,8 +98,8 @@
     align-items:center;
     justify-content:space-between;
     padding:14px 16px;
-    background:var(--gray);
-    border-bottom:1px solid var(--border-gray);
+    background:var(--word-blue);   /* the puzzle's "word you're working on" colour (owner, 11 Dec 2026) */
+    border-bottom:1px solid var(--word-blue-edge);
   }
   .puzzle-card-head .title{
     font-family:"Times New Roman",Georgia,serif;
@@ -172,6 +184,15 @@
     <h1>The GG Mini</h1>
     <div class="sub">Archive &amp; High Scores</div>
     <a class="email-pill" href="email.html">✉ Get an email when a new puzzle is out</a>
+    <div class="replay-info">
+      <button type="button" class="email-pill" id="replayInfoBtn" aria-expanded="false" aria-controls="replayPop">↻ Re-Play old puzzles</button>
+      <div class="replay-pop" id="replayPop" role="dialog" aria-label="Re-Play an old puzzle">
+        <b>Re-Play an old puzzle</b>
+        Six months after you first solve a puzzle on this device, you can play it again: its <b style="display:inline;font-size:13px">View</b> button below turns into <b style="display:inline;font-size:13px">Re-Play</b>.
+        <p>Re-Plays don’t count for the high scores. It’s a personal challenge: try to beat your old time!</p>
+        <p>When you finish, you’ll see your old time and where your new time would have placed on the leaderboard. You can Re-Play each puzzle again 6 months after your last Re-Play.</p>
+      </div>
+    </div>
   </div>
 
   <div id="puzzleList"></div>
@@ -181,7 +202,7 @@
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.13.2/firebase-app.js";
 import {
-  getFirestore, collection, query, where, getDocs, onSnapshot
+  getFirestore, collection, query, where, getDocs, onSnapshot, doc, getDoc
 } from "https://www.gstatic.com/firebasejs/10.13.2/firebase-firestore.js";
 
 const firebaseConfig = {
@@ -254,7 +275,7 @@ RELEASED_PUZZLES.forEach(p=>{
         <div class="title">${p.label || ('Puzzle ' + p.num)}</div>
         <div class="date">${p.dateLabel}</div>
       </div>
-      <a class="play-btn" href="${p.file}">Play</a>
+      <a class="play-btn" id="play-${p.id}" href="${p.file}">Play</a>
     </div>
     <div class="board" id="board-${p.id}">
       <div class="loading-state">Loading scores…</div>
@@ -286,6 +307,50 @@ RELEASED_PUZZLES.forEach(p=>{
     boardEl.innerHTML = '<div class="error-state">Couldn\'t load scores.</div>';
     console.error(err);
   });
+});
+
+// ---------- Re-Play (owner, 11 Dec 2026) ----------
+// The "↻ Re-Play old puzzles" button shows the rule. A puzzle this device has solved shows "View"; 6+ months after the
+// first solve (or the last Re-Play) a white "Re-Play" button that opens it and starts the Re-Play (puzzle-extras.js, #replay).
+// The first-solve date: localStorage gg-mini-firstsolve::<id>, or the device's solves / deviceLocks record in Firestore.
+const replayBtn = document.getElementById('replayInfoBtn');
+const replayPop = document.getElementById('replayPop');
+function setPop(open){ replayPop.classList.toggle('show', open); replayBtn.setAttribute('aria-expanded', open ? 'true' : 'false'); }
+replayBtn.addEventListener('click', e => { e.stopPropagation(); setPop(!replayPop.classList.contains('show')); });
+document.addEventListener('click', e => { if(!replayPop.contains(e.target)) setPop(false); });
+document.addEventListener('keydown', e => { if(e.key === 'Escape') setPop(false); });
+
+const addMonths = (ms, n) => { const d = new Date(ms); d.setMonth(d.getMonth() + n); return d.getTime(); };
+const lsJSON = k => { try{ return JSON.parse(localStorage.getItem(k)); }catch(e){ return null; } };
+let deviceToken = null;
+try{ deviceToken = localStorage.getItem('gg-mini-device-token'); }catch(e){}
+// Each card's button: Play (not solved on this device), View (solved, less than 6 months ago), Re-Play (6+ months).
+RELEASED_PUZZLES.forEach(async p => {
+  const times = [];
+  const local = lsJSON('gg-mini-firstsolve::' + p.id);
+  if(typeof local === 'number') times.push(local);
+  // Firestore only when this device doesn't know yet, or when an older date could make it Re-Play sooner
+  if(deviceToken && (local === null || Date.now() < addMonths(local, 6))){
+    for(const col of ['solves', 'deviceLocks']){
+      try{
+        const s = await getDoc(doc(db, col, p.id + '::' + deviceToken));
+        if(s.exists() && s.data().createdAt) times.push(s.data().createdAt.toMillis());
+      }catch(e){}
+    }
+  }
+  if(!times.length) return;
+  const first = Math.min(...times);
+  try{ if(local === null || first < local) localStorage.setItem('gg-mini-firstsolve::' + p.id, JSON.stringify(first)); }catch(e){}
+  const a = document.getElementById('play-' + p.id);
+  if(!a) return;
+  const rp = lsJSON('gg-mini-replay::' + p.id) || {};
+  if(rp.active || Date.now() >= addMonths(Math.max(first, rp.lastDoneAt || 0), 6)){
+    a.textContent = 'Re-Play'; a.classList.add('replay'); a.href = p.file + '#replay';
+    a.title = 'Play it again: a personal challenge, not for the high scores';
+  }else{
+    a.textContent = 'View';
+    a.title = 'You’ve solved this one. Re-Play opens 6 months after you solved it.';
+  }
 });
 
 if(hashId){

@@ -6,8 +6,9 @@
 //      wrong word for 5 s (picked at random when several are wrong, so the player can't tell which letter is off).
 //      Pressing again shows the same word until it is fixed; then the next hint can show another. 3 words per puzzle
 //      (a replay gets its own 3). Free: no time added.
-//   3. Play again: 6 months after the first solve on this device (or after the last replay), a "▶ Play again" button
-//      on the solved grid clears it and starts a fresh timer. A replay never posts a score; its win screen says where
+//   3. Re-Play: 6 months after the first solve on this device (or after the last Re-Play), a "▶ Re-Play" button
+//      on the solved grid (and the archive's Re-Play button, via #replay) clears it and starts a fresh timer. The
+//      win-animation button is relabelled "↻ Animation" so the two aren't confused. A replay never posts a score; its win screen says where
 //      the time would sit on the leaderboard and whether it beat the first time.
 //   4. The timer stays paused while the player is away in the archive, including when they come back with the
 //      browser's Back button (the page can come back from the browser's memory with its old clock running).
@@ -175,14 +176,21 @@
     updateHint();
   });
 
-  // ---------- 3. Play again (6 months on) ----------
+  // ---------- 3. Re-Play (6 months on) ----------
   const playBtn = document.createElement('button');
   playBtn.type = 'button';
   playBtn.className = 'gg-play';
-  playBtn.innerHTML = '<span>▶</span>Play again';
-  playBtn.setAttribute('aria-label', 'Play this puzzle again (just for fun, no score)');
+  playBtn.innerHTML = '<span>▶</span>Re-Play';
+  playBtn.setAttribute('aria-label', 'Re-Play this puzzle (a personal challenge, not for the high scores)');
   wrap.appendChild(playBtn);
-  if(wrap.querySelector('.replay-btn')) wrap.classList.add('gg-has-replay');
+  const animBtn = wrap.querySelector('.replay-btn');
+  if(animBtn){
+    wrap.classList.add('gg-has-replay');
+    animBtn.innerHTML = '<span class="ic">↻</span>Animation';   // so it isn't mixed up with Re-Play (owner, 11 Dec 2026)
+  }
+  // The archive's Re-Play button opens the page with #replay: start the Re-Play as soon as it's allowed.
+  let wantReplay = location.hash === '#replay';
+  if(wantReplay) try{ history.replaceState(null, '', location.pathname + location.search); }catch(e){}
 
   const addMonths = (ms, n) => { const d = new Date(ms); d.setMonth(d.getMonth() + n); return d.getTime(); };
   let fsFirst;   // undefined = not asked yet; a promise once asked
@@ -219,7 +227,14 @@
         ok = Date.now() >= addMonths(since, 6);
       }
     }
+    if(ok && wantReplay){ wantReplay = false; startReplay(); return; }
     wrap.classList.toggle('gg-can-play', ok && state.solved && !inReplay());
+  }
+  // Same check without Firestore, for the moment the page opens (before the solved animation starts playing)
+  function replayAllowedNow(){
+    const first = lsGet(FIRST_KEY);
+    return RELEASED && state.solved && !inReplay() && typeof first === 'number' &&
+      Date.now() >= addMonths(Math.max(first, replay.lastDoneAt || 0), 6);
   }
   // The solved grid catches taps (to replay the animation) before they reach a button inside it, so listen first.
   window.addEventListener('click', e => {
@@ -275,7 +290,7 @@
             : d === 0 ? '<span class="gg-beat">Exactly your first time (' + fmt(firstMs) + ')!</span><br>'
             : 'Your first time (' + fmt(firstMs) + ') was ' + fmt(d*1000) + ' faster.<br>';
     }
-    html += '<span id="ggRank">Checking the leaderboard…</span><span class="gg-note">Replays aren’t added to the leaderboard.</span>';
+    html += '<span id="ggRank">Checking the leaderboard…</span><span class="gg-note">Re-Plays aren’t added to the high scores.</span>';
     msg.innerHTML = html;
     msg.style.display = '';
     ['scoreForm', 'alreadyLoggedMsg', 'miniBoard'].forEach(id => { const el = document.getElementById(id); if(el) el.style.display = 'none'; });
@@ -335,7 +350,8 @@
   });
 
   // ---------- Start ----------
-  if(inReplay() && RELEASED) runReplayState();
+  if(inReplay() && RELEASED){ runReplayState(); wantReplay = false; }
+  else if(wantReplay && replayAllowedNow()){ wantReplay = false; startReplay(); }
   updateHint();
   updatePlayAgain();
 })();
