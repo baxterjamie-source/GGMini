@@ -166,22 +166,30 @@ async function recipients(db) {
 }
 
 /* ---------- go ---------- */
-let db = null;
+// The send log (ggMini_sendlog/<date>), rewritten 14 Dec 2026 so a failed send is retried by the next backup run:
+// it records each address once its email has gone, and done: true only when everyone has it. A later run on the
+// same day sends only to whoever is missing; a log from before this change (no "done" field) counts as finished.
+let db = null, logRef = null, already = new Set(), FieldValue = null;
 if (!DRY && !TEST) {
   const { initializeApp, cert } = await import('firebase-admin/app');
-  const { getFirestore } = await import('firebase-admin/firestore');
-  db = getFirestore(initializeApp({ credential: cert(JSON.parse(process.env.FIREBASE_SA)) }));
-  const ref = db.collection('ggMini_sendlog').doc(date);   // never send the same morning twice (GitHub may run a schedule twice)
-  if ((await ref.get()).exists) { console.log('already sent', date); process.exit(0); }
-  await ref.set({ at: new Date(), puzzle: PUZZLE_ID, teaser: teaser?.id || null });
+  const fsAdmin = await import('firebase-admin/firestore');
+  FieldValue = fsAdmin.FieldValue;
+  db = fsAdmin.getFirestore(initializeApp({ credential: cert(JSON.parse(process.env.FIREBASE_SA)) }));
+  logRef = db.collection('ggMini_sendlog').doc(date);
+  const snap = await logRef.get();
+  const log = snap.exists ? snap.data() : null;
+  if (log && log.done !== false) { console.log('already sent', date); process.exit(0); }
+  if (log) { already = new Set((log.sent || []).map(e => e.toLowerCase())); console.log(`resuming: ${already.size} already sent earlier today`); }
+  else await logRef.set({ at: new Date(), puzzle: PUZZLE_ID, teaser: teaser?.id || null, done: false, sent: [] });
 }
-const people = TEST ? [{ name: 'Test', email: TEST, token: 'test' }] : await recipients(db);
+const people = (TEST ? [{ name: 'Test', email: TEST, token: 'test' }] : await recipients(db)).filter(p => !already.has(p.email.toLowerCase()));
 let mailer = null;
 if (!DRY) {
   const nodemailer = (await import('nodemailer')).default;
   mailer = nodemailer.createTransport({ service: 'gmail', auth: { user: process.env.GMAIL_USER, pass: process.env.GMAIL_APP_PASSWORD } });
 }
 let sent = 0;
+const failed = [];
 for (const p of people) {
   const msg = { from: `"The GG Mini" <${process.env.GMAIL_USER || 'jamie@example.com'}>`, to: `"${p.name}" <${p.email}>`, subject, html: html(p.name, p.token), text: text(p.name, p.token),
     headers: { 'List-Unsubscribe': `<${SITE}email.html?t=${p.token}>` } };
@@ -190,6 +198,18 @@ for (const p of people) {
     const f = path.join(HERE, 'out', `${date}_${p.name.replace(/\W+/g, '_')}.html`);
     fs.writeFileSync(f, `<!-- To: ${p.email} · Subject: ${subject} -->\n` + msg.html);
     console.log('preview', path.basename(f), '·', subject);
-  } else { await mailer.sendMail(msg); sent++; await new Promise(r => setTimeout(r, 1200)); }
+    continue;
+  }
+  try {
+    await mailer.sendMail(msg); sent++;
+    if (logRef) await logRef.update({ sent: FieldValue.arrayUnion(p.email.toLowerCase()) });
+  } catch (e) { failed.push(p.email); console.log('FAILED', p.email, '·', e.message); }
+  await new Promise(r => setTimeout(r, 1200));
 }
-console.log(DRY ? 'dry run done' : `sent ${sent}`);
+if (DRY) console.log('dry run done');
+else {
+  console.log(`sent ${sent}${already.size ? ` (plus ${already.size} earlier today)` : ''}${failed.length ? `, FAILED ${failed.length}` : ''}`);
+  // Any failure: the log stays open (the next backup run retries) and the run is marked failed, so GitHub emails Jamie.
+  if (failed.length) process.exit(1);
+  if (logRef) await logRef.update({ done: true, finished: new Date() });
+}
