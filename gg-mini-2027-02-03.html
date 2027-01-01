@@ -1,0 +1,1352 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>The GG Mini</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+  :root{
+    --ink:#000;
+    --paper:#fff;
+    --line:#000;
+    --selected-cell:#ffe23e;
+    --selected-word:#c8e6ff;
+    --black-square:#000;
+    --correct:#7cc576;
+    --gray:#f6f6f6;
+    --border-gray:#d3d6da;
+  }
+  html{
+    overflow-y:auto;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  html,body{
+    margin:0;padding:0;height:100%;
+    background:var(--paper);
+    font-family:-apple-system,BlinkMacSystemFont,"Helvetica Neue",Helvetica,Arial,sans-serif;
+    color:var(--ink);
+  }
+  body{
+    width:100%;
+    display:flex;justify-content:center;
+  }
+  /* One screen, no scrolling (owner, 8 Dec 2026): the app is exactly the window's height; the title, clue bar and
+     keyboard take what they need and the grid gets all the rest (up to the full width), on phones and computers. */
+  .app{
+    --appw:min(100vw, 420px);
+    width:100%;
+    max-width:var(--appw);
+    height:100vh;
+    height:100dvh;
+    padding:10px 12px max(10px, env(safe-area-inset-bottom));
+    display:flex;
+    flex-direction:column;
+  }
+  @media (min-width:700px){ .app{ --appw:min(100vw, 640px); } }   /* computers: a bigger grid when the height allows */
+  .masthead{
+    flex:0 0 auto;
+    text-align:center;
+    margin-bottom:8px;
+  }
+  .masthead .kicker{
+    font-size:10px;
+    letter-spacing:2px;
+    text-transform:uppercase;
+    color:#767676;
+    font-weight:600;
+  }
+  .masthead h1{
+    font-family:"Times New Roman",Georgia,serif;
+    font-weight:700;
+    font-size:24px;
+    margin:0;
+    letter-spacing:0.5px;
+    line-height:1.15;
+  }
+  .date-row{
+    display:grid;
+    grid-template-columns:1fr auto 1fr;
+    align-items:center;
+    margin-top:2px;
+  }
+  .masthead .puzzle-date{
+    grid-column:2;
+    font-size:12px;
+    color:#767676;
+  }
+  #timer{
+    grid-column:3;
+    justify-self:end;
+    font-size:14px;
+    font-weight:600;
+    color:#000;
+    font-variant-numeric:tabular-nums;
+  }
+  .app.locked #timer{visibility:hidden;}
+  .kb-toggle{
+    display:none;
+    grid-column:1;
+    grid-row:1;
+    justify-self:start;
+    font-family:inherit;
+    font-size:12px;
+    font-weight:600;
+    color:#000;
+    background:#fff;
+    border:1px solid #000;
+    border-radius:20px;
+    padding:4px 10px;
+    cursor:pointer;
+  }
+  .kb-toggle[aria-pressed="true"]{background:#000;color:#fff;}
+  .app.locked .kb-toggle{visibility:hidden;}
+  /* computers: the keyboard is optional (touch devices never match this, so they always keep it) */
+  @media (hover:hover) and (pointer:fine){
+    .kb-toggle{display:inline-block;}
+    .app:not(.kb-on) .keyboard{display:none;}
+    /* the page is as wide as the grid can be tall, and the grid fills it, so the title, grid and clue bar line up */
+    .app{ --appw:min(100vw, 640px, calc(100dvh - 130px)); }
+    .app .grid-wrap{ width:min(100cqw, 100cqh); }
+  }
+
+  .grid-area{
+    flex:1 1 auto;
+    min-height:0;
+    container-type:size;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+  }
+  .grid-wrap{
+    width:min(100cqw, 100cqh);
+    aspect-ratio:1/1;
+    margin:0 auto;
+    border:2px solid var(--line);
+  }
+  .grid{
+    display:grid;
+    grid-template-columns:repeat(8,1fr);
+    grid-template-rows:repeat(8,1fr);
+    width:100%;
+    height:100%;
+  }
+  .cell{
+    position:relative;
+    border:1px solid var(--line);
+    background:var(--paper);
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    cursor:pointer;
+    user-select:none;
+  }
+  .cell.black{
+    background:var(--black-square);
+    cursor:default;
+  }
+  .cell.selected-word{background:var(--selected-word);}
+  .cell.selected{background:var(--selected-cell);}
+  .cell .num{
+    position:absolute;
+    top:2px;left:3px;
+    font-size:10px;
+    font-weight:700;
+    color:#333;
+    line-height:1;
+  }
+  .cell .letter{
+    font-size:clamp(14px, min(4.6vw, 3.6vh), 28px);
+    font-weight:500;
+    color:#000;
+    text-transform:uppercase;
+    line-height:1;
+  }
+  .cell.correct-flash .letter{color:#1a7a1a;}
+
+  .clue-bar{
+    flex:0 0 auto;
+    margin-top:10px;
+    background:var(--gray);
+    border-radius:6px;
+    padding:12px 14px;
+    display:flex;
+    align-items:center;
+    gap:10px;
+    min-height:46px;
+  }
+  .clue-bar .dir-toggle{
+    flex:0 0 auto;
+    width:26px;height:26px;
+    border-radius:50%;
+    background:#000;
+    color:#fff;
+    display:flex;align-items:center;justify-content:center;
+    font-size:13px;
+    font-weight:700;
+    cursor:pointer;
+  }
+  .clue-bar .next-toggle{
+    flex:0 0 auto;
+    width:26px;height:26px;
+    border-radius:50%;
+    background:#000;
+    color:#fff;
+    display:flex;align-items:center;justify-content:center;
+    font-size:15px;
+    font-weight:700;
+    cursor:pointer;
+  }
+  .clue-bar .clue-text{
+    font-size:15px;
+    font-weight:500;
+    flex:1;
+  }
+  .clue-bar .clue-text b{font-weight:700;margin-right:5px;}
+
+  .locked-message{
+    display:none;
+    text-align:center;
+    padding:36px 20px;
+    color:#555;
+    font-size:14px;
+    line-height:1.6;
+  }
+  .locked-message .lock-icon{
+    font-size:28px;
+    display:block;
+    margin-bottom:10px;
+  }
+  .app.locked .grid-wrap,
+  .app.locked .clue-bar,
+  .app.locked .keyboard,
+  .app.locked .meta-row{
+    display:none;
+  }
+  .app.locked .locked-message{
+    display:block;
+  }
+
+  .win-overlay{
+    position:fixed;inset:0;
+    background:rgba(255,255,255,0.97);
+    display:none;
+    align-items:center;justify-content:center;
+    flex-direction:column;
+    text-align:center;
+    padding:24px;
+    z-index:10;
+  }
+  .win-overlay.show{display:flex;}
+  .win-overlay .check{
+    width:64px;height:64px;
+    border-radius:50%;
+    background:#000;
+    display:flex;align-items:center;justify-content:center;
+    margin-bottom:18px;
+    animation:pop 0.4s ease;
+  }
+  .win-overlay .check svg{width:32px;height:32px;stroke:#fff;}
+  @keyframes pop{
+    0%{transform:scale(0);}
+    70%{transform:scale(1.15);}
+    100%{transform:scale(1);}
+  }
+  .win-overlay h2{
+    font-family:"Times New Roman",Georgia,serif;
+    font-size:26px;
+    margin:0 0 6px;
+  }
+  .win-overlay p{
+    font-size:14px;
+    color:#555;
+    margin:0 0 20px;
+  }
+  .win-overlay button{
+    font-family:inherit;
+    font-size:13px;
+    font-weight:600;
+    text-transform:uppercase;
+    letter-spacing:0.3px;
+    padding:10px 20px;
+    border-radius:20px;
+    border:none;
+    background:#000;
+    color:#fff;
+    cursor:pointer;
+  }
+  @media (prefers-reduced-motion: reduce){
+    .win-overlay .check{animation:none;}
+  }
+
+  .score-form{
+    margin-bottom:18px;
+  }
+  .score-form label{
+    display:block;
+    font-size:11px;
+    letter-spacing:1px;
+    text-transform:uppercase;
+    color:#767676;
+    margin-bottom:8px;
+  }
+  .initials-row{
+    display:flex;
+    justify-content:center;
+    gap:8px;
+  }
+  .initials-row input{
+    width:70px;
+    height:48px;
+    font-family:inherit;
+    font-size:24px;
+    font-weight:700;
+    letter-spacing:4px;
+    text-align:center;
+    text-transform:uppercase;
+    border:2px solid #000;
+    border-radius:6px;
+    padding:0 0 0 4px;
+  }
+  .initials-row button{
+    font-family:inherit;
+    font-size:13px;
+    font-weight:600;
+    text-transform:uppercase;
+    letter-spacing:0.3px;
+    padding:0 18px;
+    border-radius:20px;
+    border:none;
+    background:#000;
+    color:#fff;
+    cursor:pointer;
+  }
+  .initials-row button:disabled{
+    opacity:0.5;
+    cursor:default;
+  }
+  .score-msg{
+    font-size:12px;
+    margin-top:8px;
+    min-height:16px;
+  }
+  .score-msg.error{color:#b0332e;}
+  .mini-board{
+    margin:0 0 18px;
+    text-align:left;
+    border:1px solid var(--border-gray);
+    border-radius:8px;
+    overflow:hidden;
+  }
+  .mini-board table{width:100%;border-collapse:collapse;}
+  .mini-board td, .mini-board th{
+    padding:6px 12px;
+    font-size:13px;
+  }
+  .mini-board th{
+    font-size:10px;
+    text-transform:uppercase;
+    letter-spacing:0.5px;
+    color:#767676;
+    text-align:left;
+    background:var(--gray);
+  }
+  .mini-board td.time{text-align:right;font-variant-numeric:tabular-nums;}
+  .leaderboard-link{
+    display:inline-block;
+    font-size:13px;
+    font-weight:600;
+    color:#000;
+    text-decoration:underline;
+    margin-bottom:16px;
+  }
+
+  #sr-live{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);}
+
+  .keyboard{
+    flex:0 0 auto;
+    margin-top:10px;
+    user-select:none;
+  }
+  .kb-row{
+    display:flex;
+    justify-content:center;
+    gap:4px;
+    margin-bottom:6px;
+  }
+  .kb-row:last-child{margin-bottom:0;}
+  .key{
+    flex:1;
+    max-width:58px;
+    /* as tall as the space left under a full-width grid allows (the title, clue bar and gaps take ~164px) */
+    height:clamp(44px, calc((100dvh - 164px - (var(--appw) - 24px)) / 3), 64px);
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    background:var(--gray);
+    border:1px solid var(--border-gray);
+    border-radius:5px;
+    font-family:inherit;
+    font-size:18px;
+    font-weight:600;
+    color:#000;
+    cursor:pointer;
+    -webkit-tap-highlight-color:transparent;
+  }
+  .key:active{background:var(--border-gray);}
+  .key.wide{
+    flex:1.6;
+    max-width:94px;
+    font-size:20px;
+  }
+  /* Phones turned sideways (owner, 8 Dec 2026): the grid on the left, as tall as the screen; the title, clue bar
+     and keyboard stacked on the right. (A web page can't lock the orientation, so it adapts instead.) */
+  @media (orientation:landscape) and (max-height:520px) and (pointer:coarse){
+    .app{
+      max-width:none;
+      display:grid;
+      grid-template-columns:auto minmax(0,1fr);
+      grid-template-rows:auto 1fr auto auto;
+      grid-template-areas:"grid head" "grid msg" "grid clue" "grid kb";
+      column-gap:14px;
+      padding:8px max(12px, env(safe-area-inset-right)) 8px max(12px, env(safe-area-inset-left));
+    }
+    .masthead{grid-area:head;margin-bottom:0;}
+    .masthead h1{font-size:20px;}
+    .locked-message{grid-area:msg;padding:12px;}
+    .grid-area{grid-area:grid;width:calc(100dvh - 16px);height:calc(100dvh - 16px);}
+    .app.locked .grid-area{display:none;}
+    .clue-bar{grid-area:clue;margin-top:6px;}
+    .keyboard{grid-area:kb;margin-top:6px;}
+    .key{height:clamp(30px, calc((100dvh - 170px) / 3), 52px);max-width:none;}
+    .cell .letter{font-size:clamp(14px, 5.5dvh, 28px);}
+    .win-overlay{overflow-y:auto;justify-content:flex-start;}
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="masthead">
+    <div class="kicker">Crossword</div>
+    <h1>The GG Mini</h1>
+    <div class="date-row">
+      <button type="button" class="kb-toggle" id="kbToggle" aria-pressed="false">⌨ Keyboard</button>
+      <div class="puzzle-date">February 3, 2027 · Puzzle 25</div>
+      <span id="timer">0:00</span>
+    </div>
+  </div>
+
+  <div class="locked-message" id="lockedMessage">
+    <span class="lock-icon">🔒</span>
+    This puzzle hasn't unlocked yet.<br>Check back on the date above!
+  </div>
+
+  <div class="grid-area">
+    <div class="grid-wrap">
+      <div class="grid" id="grid"></div>
+    </div>
+  </div>
+
+  <div class="clue-bar">
+    <div class="dir-toggle" id="dirToggle" title="Switch direction">↴</div>
+    <div class="clue-text" id="clueText"><b>1A</b> Placeholder</div>
+    <div class="next-toggle" id="nextClue" title="Next clue">›</div>
+  </div>
+
+  <div class="keyboard" id="keyboard"></div>
+</div>
+
+<div class="win-overlay" id="winOverlay">
+  <div class="check"><svg viewBox="0 0 24 24" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg></div>
+  <h2 id="winTitle">You solved it!</h2>
+  <p id="winTime">Your time: 0:00</p>
+
+  <div class="score-form" id="scoreForm">
+    <label for="initialsInput" id="initialsLabel">Enter your initials</label>
+    <div class="initials-row">
+      <input type="text" id="initialsInput" maxlength="3" autocomplete="off" autocapitalize="characters" placeholder="AAA">
+      <button id="submitScoreBtn">Save</button>
+    </div>
+    <div class="score-msg" id="scoreMsg"></div>
+  </div>
+
+  <div class="score-msg" id="alreadyLoggedMsg" style="display:none;"></div>
+
+  <div class="mini-board" id="miniBoard" style="display:none;"></div>
+
+  <a class="leaderboard-link" id="leaderboardLink" href="archive.html#gg-mini-2027-02-03">View full leaderboard →</a>
+  <button id="closeWin">Close</button>
+</div>
+
+<div id="sr-live" aria-live="polite"></div>
+
+<script src="messages.js"></script>
+<script>
+/* ---------- Puzzle data ----------
+   8x8 grid, own words and clues, in the style of the NYT Mini.
+   '#' marks a black square.
+*/
+const SOLUTION = [
+  ['A','C','T','S','#','B','A','A'],
+  ['W','H','I','P','#','O','I','L'],
+  ['L','E','M','O','N','A','D','E'],
+  ['#','W','E','T','#','#','#','#'],
+  ['#','#','#','#','D','U','D','#'],
+  ['C','O','M','B','I','N','E','D'],
+  ['A','W','E','#','S','T','A','Y'],
+  ['P','E','T','#','H','O','L','E'],
+];
+
+const CLUES = {
+  across: {
+    1: "Performs on stage",
+    5: "Comment from a sheep",
+    8: "Turn cream into a fluffy dessert topping",
+    9: "Vinegar's partner in salad dressing",
+    10: "What to make when life gives you something sour",
+    11: "Like a dog after a swim",
+    12: "Firework that fizzles",
+    15: "Mixed together, like the ingredients in a cake",
+    19: "What a sky full of stars fills you with",
+    20: "Command for a well-trained dog",
+    21: "Scratch behind the ears, say",
+    22: "Doughnut's missing middle",
+  },
+  down: {
+    1: "Pointy tool for poking through leather",
+    2: "What to do before you swallow",
+    3: "It flies when you're having fun",
+    4: "Leopard's marking",
+    5: "Feathery scarf, or a big snake",
+    6: "First ___ kit",
+    7: "Pint at the pub",
+    12: "It ran away with the spoon",
+    13: "\"Do ___ others...\"",
+    14: "Hand out the cards",
+    15: "Top for a bottle or a ballplayer",
+    16: "Have a debt",
+    17: "Was introduced to",
+    18: "Change your hair colour",
+  }
+};
+
+const ROWS = 8, COLS = 8;
+const PUZZLE_ID = 'gg-mini-2027-02-03';
+const RELEASE_DATE = '2027-02-03';
+const RELEASED = new Date() >= new Date(RELEASE_DATE + 'T00:00:00');
+if(!RELEASED){ document.querySelector('.app').classList.add('locked'); }
+
+// ---------- Build numbering + word maps ----------
+const numberGrid = Array.from({length:ROWS},()=>Array(COLS).fill(null));
+const acrossWords = {}; // number -> {cells:[[r,c],...]}
+const downWords = {};
+
+(function number(){
+  let n = 1;
+  for(let r=0;r<ROWS;r++){
+    for(let c=0;c<COLS;c++){
+      if(SOLUTION[r][c]==='#') continue;
+      const startsAcross = (c===0 || SOLUTION[r][c-1]==='#') && (c+1<COLS && SOLUTION[r][c+1]!=='#');
+      const startsDown = (r===0 || SOLUTION[r-1][c]==='#') && (r+1<ROWS && SOLUTION[r+1][c]!=='#');
+      if(startsAcross || startsDown){
+        numberGrid[r][c] = n;
+        if(startsAcross){
+          const cells=[]; let cc=c;
+          while(cc<COLS && SOLUTION[r][cc]!=='#'){cells.push([r,cc]);cc++;}
+          acrossWords[n] = {cells};
+        }
+        if(startsDown){
+          const cells=[]; let rr=r;
+          while(rr<ROWS && SOLUTION[rr][c]!=='#'){cells.push([rr,c]);rr++;}
+          downWords[n] = {cells};
+        }
+        n++;
+      }
+    }
+  }
+})();
+
+const WORD_ORDER = [
+  ...Object.keys(acrossWords).map(n=>({num:+n, dir:'across'})),
+  ...Object.keys(downWords).map(n=>({num:+n, dir:'down'}))
+];
+
+function jumpToNextWord(curNum, curDir){
+  const idx = WORD_ORDER.findIndex(w=>w.num===curNum && w.dir===curDir);
+  if(idx===-1) return;
+  for(let i=1;i<=WORD_ORDER.length;i++){
+    const next = WORD_ORDER[(idx+i)%WORD_ORDER.length];
+    const cells = (next.dir==='across' ? acrossWords : downWords)[next.num].cells;
+    const emptyCell = cells.find(([rr,cc])=>!state.grid[rr][cc]);
+    const target = emptyCell || cells[0];
+    state.dir = next.dir;
+    state.selR = target[0];
+    state.selC = target[1];
+    render();
+    return;
+  }
+}
+
+function jumpToPrevWord(curNum, curDir){
+  const idx = WORD_ORDER.findIndex(w=>w.num===curNum && w.dir===curDir);
+  if(idx===-1) return;
+  for(let i=1;i<=WORD_ORDER.length;i++){
+    const prev = WORD_ORDER[(idx-i+WORD_ORDER.length)%WORD_ORDER.length];
+    const cells = (prev.dir==='across' ? acrossWords : downWords)[prev.num].cells;
+    const emptyCell = cells.find(([rr,cc])=>!state.grid[rr][cc]);
+    const target = emptyCell || cells[0];
+    state.dir = prev.dir;
+    state.selR = target[0];
+    state.selC = target[1];
+    render();
+    return;
+  }
+}
+
+function cellToWordNumber(r,c,dir){
+  const words = dir==='across' ? acrossWords : downWords;
+  for(const num in words){
+    if(words[num].cells.some(([rr,cc])=>rr===r&&cc===c)) return parseInt(num);
+  }
+  return null;
+}
+
+// ---------- State ----------
+const state = {
+  grid: Array.from({length:ROWS},()=>Array(COLS).fill('')),
+  dir: 'across',
+  selR: 0, selC: 0,
+  startTime: Date.now(),
+  timerInterval: null,
+  solved: false
+};
+
+// ---------- Progress persistence (localStorage) ----------
+const STORAGE_KEY = 'gg-mini-progress::' + SOLUTION.map(r=>r.join('')).join('|');
+
+function saveProgress(){
+  try{
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({
+      grid: state.grid,
+      // once solved, the time is frozen (2026-12-08: it used to grow by the time the page stayed open after solving)
+      elapsedMs: (state.solved && typeof state.solvedTimeMs === 'number') ? state.solvedTimeMs : Date.now() - state.startTime,
+      solved: state.solved
+    }));
+  }catch(e){ /* storage unavailable — fail silently */ }
+}
+
+function loadProgress(){
+  try{
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if(!raw) return;
+    const data = JSON.parse(raw);
+    if(data && Array.isArray(data.grid) && data.grid.length===ROWS){
+      state.grid = data.grid;
+    }
+    if(data && typeof data.elapsedMs === 'number'){
+      state.startTime = Date.now() - data.elapsedMs;
+    }
+    if(data && data.solved){
+      state.solved = true;
+      if(typeof data.elapsedMs === 'number') state.solvedTimeMs = data.elapsedMs;
+    }
+  }catch(e){ /* corrupt or unavailable — start fresh */ }
+}
+
+loadProgress();
+
+// find first playable cell
+outer:
+for(let r=0;r<ROWS;r++){for(let c=0;c<COLS;c++){if(SOLUTION[r][c]!=='#'){state.selR=r;state.selC=c;break outer;}}}
+
+// ---------- Render grid ----------
+const gridEl = document.getElementById('grid');
+function buildGrid(){
+  gridEl.innerHTML='';
+  for(let r=0;r<ROWS;r++){
+    for(let c=0;c<COLS;c++){
+      const div = document.createElement('div');
+      div.className='cell';
+      div.dataset.r=r; div.dataset.c=c;
+      if(SOLUTION[r][c]==='#'){
+        div.classList.add('black');
+      }else{
+        if(numberGrid[r][c]){
+          const num = document.createElement('div');
+          num.className='num';
+          num.textContent = numberGrid[r][c];
+          div.appendChild(num);
+        }
+        const letter = document.createElement('div');
+        letter.className='letter';
+        div.appendChild(letter);
+        div.addEventListener('click', ()=>onCellClick(r,c));
+      }
+      gridEl.appendChild(div);
+    }
+  }
+}
+buildGrid();
+
+function onCellClick(r,c){
+  if(state.selR===r && state.selC===c){
+    // toggle direction if possible
+    const otherDir = state.dir==='across' ? 'down' : 'across';
+    if(cellToWordNumber(r,c,otherDir)!==null){
+      state.dir = otherDir;
+    }
+  }else{
+    state.selR=r; state.selC=c;
+    // prefer current direction if word exists there, else switch
+    if(cellToWordNumber(r,c,state.dir)===null){
+      state.dir = state.dir==='across' ? 'down' : 'across';
+    }
+  }
+  render();
+}
+
+// ---------- Render selection + letters ----------
+function render(){
+  const curNum = cellToWordNumber(state.selR, state.selC, state.dir);
+  const words = state.dir==='across' ? acrossWords : downWords;
+  const activeCells = curNum!==null ? words[curNum].cells : [];
+
+  document.querySelectorAll('.cell').forEach(div=>{
+    const r=+div.dataset.r, c=+div.dataset.c;
+    if(div.classList.contains('black')) return;
+    div.classList.remove('selected','selected-word');
+    const inWord = activeCells.some(([rr,cc])=>rr===r&&cc===c);
+    if(inWord) div.classList.add('selected-word');
+    if(r===state.selR && c===state.selC) div.classList.add('selected');
+    const letterEl = div.querySelector('.letter');
+    letterEl.textContent = state.grid[r][c] || '';
+  });
+
+  // clue bar
+  const clueTextEl = document.getElementById('clueText');
+  if(curNum!==null){
+    const label = curNum + (state.dir==='across' ? 'A' : 'D');
+    const text = state.dir==='across' ? CLUES.across[curNum] : CLUES.down[curNum];
+    clueTextEl.innerHTML = `<b>${label}</b> ${text}`;
+  }
+}
+render();
+
+// ---------- On-screen keyboard (avoids popping the native mobile keyboard) ----------
+const KB_ROWS = ['QWERTYUIOP','ASDFGHJKL','ZXCVBNM'];
+const keyboardEl = document.getElementById('keyboard');
+function buildKeyboard(){
+  keyboardEl.innerHTML='';
+  KB_ROWS.forEach((rowStr, idx)=>{
+    const rowEl = document.createElement('div');
+    rowEl.className='kb-row';
+    rowStr.split('').forEach(letter=>{
+      const keyEl = document.createElement('div');
+      keyEl.className='key';
+      keyEl.textContent=letter;
+      keyEl.setAttribute('role','button');
+      keyEl.setAttribute('aria-label','Letter '+letter);
+      keyEl.addEventListener('click', ()=>{
+        if(state.solved) return;
+        placeLetter(letter);
+      });
+      rowEl.appendChild(keyEl);
+    });
+    if(idx===2){
+      const bsEl = document.createElement('div');
+      bsEl.className='key wide';
+      bsEl.textContent='⌫';
+      bsEl.setAttribute('role','button');
+      bsEl.setAttribute('aria-label','Backspace');
+      bsEl.addEventListener('click', ()=>{
+        if(state.solved) return;
+        backspace();
+      });
+      rowEl.appendChild(bsEl);
+    }
+    keyboardEl.appendChild(rowEl);
+  });
+}
+buildKeyboard();
+
+// Computers (mouse/trackpad, owner 8 Dec 2026): the on-screen keyboard starts hidden; the "⌨ Keyboard" button shows it,
+// remembered on that computer. Touch devices always have it (the CSS only hides it for (hover:hover) and (pointer:fine)).
+const kbToggle = document.getElementById('kbToggle');
+function setKeyboard(on){
+  document.querySelector('.app').classList.toggle('kb-on', on);
+  kbToggle.setAttribute('aria-pressed', on ? 'true' : 'false');
+  kbToggle.title = on ? 'Hide the on-screen keyboard' : 'Show the on-screen keyboard';
+}
+setKeyboard(localStorage.getItem('gg-mini-keyboard') === 'on');
+kbToggle.addEventListener('click', ()=>{
+  const on = !document.querySelector('.app').classList.contains('kb-on');
+  setKeyboard(on);
+  try{ localStorage.setItem('gg-mini-keyboard', on ? 'on' : 'off'); }catch(e){}
+  kbToggle.blur();   // so Space / Enter go to the puzzle, not the button
+});
+
+// ---------- Physical keyboard support (desktop) ----------
+document.addEventListener('keydown', (e)=>{
+  if(!RELEASED) return;
+  if(state.solved) return;
+  if(e.key==='ArrowRight'){ move(0,1); e.preventDefault(); }
+  else if(e.key==='ArrowLeft'){ move(0,-1); e.preventDefault(); }
+  else if(e.key==='ArrowDown'){ move(1,0); e.preventDefault(); }
+  else if(e.key==='ArrowUp'){ move(-1,0); e.preventDefault(); }
+  else if(e.key==='Backspace'){ backspace(); e.preventDefault(); }
+  else if(e.key===' '){
+    const otherDir = state.dir==='across' ? 'down' : 'across';
+    if(cellToWordNumber(state.selR,state.selC,otherDir)!==null) state.dir=otherDir;
+    render(); e.preventDefault();
+  }
+  else if(e.key==='Tab'){
+    const curNum = cellToWordNumber(state.selR, state.selC, state.dir);
+    if(curNum!==null){
+      if(e.shiftKey) jumpToPrevWord(curNum, state.dir);
+      else jumpToNextWord(curNum, state.dir);
+    }
+    e.preventDefault();
+  }
+  else if(e.key.length===1 && /[a-zA-Z]/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey){
+    placeLetter(e.key.toUpperCase());
+    e.preventDefault();
+  }
+});
+
+function move(dr,dc){
+  let r=state.selR+dr, c=state.selC+dc;
+  if(r<0||r>=ROWS||c<0||c>=COLS) return;
+  if(SOLUTION[r][c]==='#') return;
+  state.selR=r; state.selC=c;
+  render();
+}
+
+function placeLetter(ch){
+  if(state.solved) return;
+  const {selR:r, selC:c} = state;
+  state.grid[r][c] = ch;
+  render();
+
+  const words = state.dir==='across' ? acrossWords : downWords;
+  const num = cellToWordNumber(r, c, state.dir);
+  const cells = words[num].cells;
+  const idxInWord = cells.findIndex(([rr,cc])=>rr===r&&cc===c);
+  const isLastCell = idxInWord === cells.length-1;
+  const wordComplete = cells.every(([rr,cc])=>state.grid[rr][cc]);
+
+  if(isLastCell && wordComplete){
+    jumpToNextWord(num, state.dir);
+  }else{
+    advance();
+  }
+  checkAutoComplete();
+  saveProgress();
+}
+
+function advance(){
+  const words = state.dir==='across' ? acrossWords : downWords;
+  const num = cellToWordNumber(state.selR, state.selC, state.dir);
+  if(num===null) return;
+  const cells = words[num].cells;
+  const idx = cells.findIndex(([r,c])=>r===state.selR&&c===state.selC);
+  if(idx>-1 && idx<cells.length-1){
+    const [nr,nc] = cells[idx+1];
+    state.selR=nr; state.selC=nc;
+    render();
+  }
+}
+
+function backspace(){
+  const {selR:r, selC:c} = state;
+  if(state.grid[r][c]){
+    state.grid[r][c]='';
+    render();
+  }else{
+    const words = state.dir==='across' ? acrossWords : downWords;
+    const num = cellToWordNumber(r,c,state.dir);
+    if(num===null) return;
+    const cells = words[num].cells;
+    const idx = cells.findIndex(([rr,cc])=>rr===r&&cc===c);
+    if(idx>0){
+      const [pr,pc] = cells[idx-1];
+      state.selR=pr; state.selC=pc;
+      state.grid[pr][pc]='';
+      render();
+    }
+  }
+  saveProgress();
+}
+
+// ---------- Timer ----------
+const timerEl = document.getElementById('timer');
+function tick(){
+  const secs = Math.floor((Date.now()-state.startTime)/1000);
+  const m = Math.floor(secs/60), s = secs%60;
+  timerEl.textContent = `${m}:${s.toString().padStart(2,'0')}`;
+}
+if(!RELEASED){
+  // locked — don't start the clock
+}else if(state.solved){
+  tick();
+}else{
+  state.timerInterval = setInterval(tick, 1000);
+  tick();
+}
+
+function checkAutoComplete(){
+  let full = true;
+  for(let r=0;r<ROWS;r++) for(let c=0;c<COLS;c++){
+    if(SOLUTION[r][c]!=='#' && !state.grid[r][c]) full=false;
+  }
+  if(!full) return;
+  let allCorrect = true;
+  for(let r=0;r<ROWS;r++) for(let c=0;c<COLS;c++){
+    if(SOLUTION[r][c]!=='#' && state.grid[r][c]!==SOLUTION[r][c]) allCorrect=false;
+  }
+  if(allCorrect && !state.solved){
+    state.solved = true;
+    state.solvedTimeMs = Date.now() - state.startTime;
+    syncSolve();   // saves this solve's time in Firestore
+    clearInterval(state.timerInterval);
+    document.getElementById('winTime').textContent = MSG.winTime(timerEl.textContent);
+    playWinArt(gridEl, WIN_ART, () => { document.getElementById('winOverlay').classList.add('show'); resetScoreForm(); });
+    saveProgress();
+  }
+}
+
+document.getElementById('dirToggle').addEventListener('click', ()=>{
+  const otherDir = state.dir==='across' ? 'down' : 'across';
+  if(cellToWordNumber(state.selR,state.selC,otherDir)!==null){
+    state.dir = otherDir;
+    render();
+  }
+});
+
+document.getElementById('nextClue').addEventListener('click', ()=>{
+  const curNum = cellToWordNumber(state.selR, state.selC, state.dir);
+  if(curNum!==null) jumpToNextWord(curNum, state.dir);
+});
+
+document.getElementById('closeWin').addEventListener('click', ()=>{
+  document.getElementById('winOverlay').classList.remove('show');
+});
+
+window.addEventListener('beforeunload', saveProgress);
+document.addEventListener('visibilitychange', ()=>{
+  if(document.visibilityState==='hidden') saveProgress();
+});
+
+// ---- Win animation (start) ----
+const WIN_ART = [];
+const HAS_WIN_ANIM = true;
+// Celebration win animation "space" (Puzzle 25, 2027-02-03). Night falls, planets pop out, a rocket blasts off from the
+// grid in a cloud of smoke, then comes back round and draws a glittering heart across the puzzle while an astronaut
+// floats by and waves; the heart beats twice and bursts into shooting stars. About 8 s.
+// playWinArt(gridEl, svgs, done) calls done() at the end. (svgs is not used.)
+function playWinArt(gridEl, svgs, done){
+  const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const cv = document.createElement('canvas'), ctx = cv.getContext && cv.getContext('2d');
+  if(reduce || !ctx || !window.requestAnimationFrame){ done && done(); return; }
+  const W = innerWidth, H = innerHeight, dpr = Math.min(2, window.devicePixelRatio || 1), g = gridEl.getBoundingClientRect();
+  cv.width = W * dpr; cv.height = H * dpr;
+  cv.style.cssText = 'position:fixed;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:20';
+  document.body.appendChild(cv); ctx.scale(dpr, dpr);
+  const rnd = (a, b) => a + Math.random() * (b - a), clamp = x => Math.max(0, Math.min(1, x));
+  const ease = x => { x = clamp(x); return x < .5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2; };
+  const pop = x => { x = clamp(x); return x < 1 ? 1 - Math.pow(1 - x, 3) * Math.cos(x * 7) : 1; };
+  const TOTAL = 8000, LIFT = [900, 2200], BACK = 2350, DRAW = [2900, 5300], BEAT = 5400, BURST = 6500;
+  const S = Math.min(g.width, g.height), cx = g.left + g.width / 2, cy = g.top + g.height / 2, R = S * .36;
+  const heart = (a, r) => [cx + r * Math.pow(Math.sin(a), 3), cy - S * .03 - r * (13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a)) / 16];
+  const along = k => heart(Math.PI + k * Math.PI * 2, R);
+  const stars = Array.from({ length: 150 }, () => ({ x: rnd(0, W), y: rnd(0, H), r: rnd(.5, 1.9), ph: rnd(0, 6.3) }));
+  const TC = ['#fff6c8', '#ffd86b', '#ff9fc2', '#ff6b9d', '#ffffff'];
+  const trail = Array.from({ length: 420 }, (_, i) => { const k = i / 420, [x, y] = along(k); return { k, x: x + rnd(-1, 1) * S * .014, y: y + rnd(-1, 1) * S * .014, r: rnd(.0025, .0085) * S, c: TC[i % 5], ph: rnd(0, 6.3), a: Math.atan2(y - cy, x - cx) + rnd(-.3, .3), v: rnd(.35, 1.25) * S }; });
+  const smoke = Array.from({ length: 46 }, () => ({ at: rnd(700, 1700), dx: rnd(-1, 1), r: rnd(.03, .08) * S, v: rnd(.1, .4) * S }));
+  const TAIL = ['#ffd86b', '#ffffff', '#ff9fc2'];
+  function glow(x, y, r, c, a){ const q = ctx.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, c); q.addColorStop(1, 'rgba(0,0,0,0)'); ctx.save(); ctx.globalAlpha *= a; ctx.fillStyle = q; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.restore(); }
+  function ball(x, y, r, c1, c2){ const q = ctx.createRadialGradient(x - r * .4, y - r * .4, r * .1, x, y, r); q.addColorStop(0, c1); q.addColorStop(1, c2); ctx.fillStyle = q; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); }
+  function planets(t){
+    const a = pop((t - 300) / 700), b = pop((t - 500) / 700), c = pop((t - 700) / 700), bob = Math.sin(t / 900) * S * .008;
+    if(t > 300){ // ringed planet: back of the ring, the ball, front of the ring
+      const x = g.left + S * .13, y = g.top + S * .12 + bob, r = S * .075 * a;
+      const ring = (p, q) => { ctx.strokeStyle = '#ffe0a3'; ctx.lineWidth = r * .2; ctx.beginPath(); ctx.ellipse(x, y, r * 1.75, r * .5, -.35, p, q); ctx.stroke(); };
+      ring(Math.PI, Math.PI * 2); ball(x, y, r, '#ffc98a', '#c2587a'); ring(0, Math.PI); }
+    if(t > 500){ const x = g.right - S * .1, y = g.top + S * .1 - bob, r = S * .055 * b; ball(x, y, r, '#fdfbe8', '#b9bccb');
+      ctx.fillStyle = 'rgba(120,124,150,.35)'; for(const [u, v, w] of [[-.3, .2, .22], [.35, -.2, .16], [.2, .45, .13]]){ ctx.beginPath(); ctx.arc(x + u * r, y + v * r, w * r, 0, 7); ctx.fill(); } }
+    if(t > 700){ const x = g.left + S * .1, y = g.bottom - S * .11 - bob, r = S * .06 * c; ball(x, y, r, '#8ff0dc', '#1f6fae');
+      ctx.save(); ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.clip(); ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = r * .16; for(const d of [-.45, .05, .5]){ ctx.beginPath(); ctx.ellipse(x, y + d * r, r * 1.1, r * .2, .15, 0, Math.PI); ctx.stroke(); } ctx.restore(); }
+  }
+  // The rocket points up; ang turns it. u is half its height.
+  function rocket(x, y, u, ang, t){
+    ctx.save(); ctx.translate(x, y); ctx.rotate(ang);
+    const f = 1 + .25 * Math.sin(t / 28) + .15 * Math.sin(t / 17);
+    glow(0, u * 1.25, u * 1.1, 'rgba(255,170,60,.9)', .8);
+    for(const [c, w, h] of [['#ff7a2f', .34, 1.25], ['#ffd93d', .22, .85], ['#ffffff', .11, .45]]){ ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(-u * w, u * .82); ctx.quadraticCurveTo(-u * w * .8, u * (.9 + h * .5), 0, u * (.85 + h * f)); ctx.quadraticCurveTo(u * w * .8, u * (.9 + h * .5), u * w, u * .82); ctx.fill(); }
+    ctx.fillStyle = '#e8435a'; for(const d of [-1, 1]){ ctx.beginPath(); ctx.moveTo(d * u * .36, u * .2); ctx.quadraticCurveTo(d * u * .8, u * .45, d * u * .74, u * 1); ctx.lineTo(d * u * .3, u * .76); ctx.fill(); }
+    const q = ctx.createLinearGradient(-u * .45, 0, u * .45, 0); q.addColorStop(0, '#ffffff'); q.addColorStop(.55, '#eef1f8'); q.addColorStop(1, '#b6bfd4');
+    ctx.fillStyle = q; ctx.beginPath(); ctx.moveTo(0, -u); ctx.bezierCurveTo(u * .62, -u * .45, u * .5, u * .5, u * .3, u * .85); ctx.lineTo(-u * .3, u * .85); ctx.bezierCurveTo(-u * .5, u * .5, -u * .62, -u * .45, 0, -u); ctx.fill();
+    ctx.save(); ctx.clip(); ctx.fillStyle = '#e8435a'; ctx.fillRect(-u, -u, u * 2, u * .5); ctx.fillRect(-u, u * .58, u * 2, u * .1); ctx.restore();
+    ctx.fillStyle = '#e8435a'; ctx.beginPath(); ctx.arc(0, -u * .1, u * .22, 0, 7); ctx.fill(); ball(0, -u * .1, u * .155, '#c9f1ff', '#3d8fd6');
+    ctx.restore();
+  }
+  function astronaut(x, y, u, t){
+    ctx.save(); ctx.translate(x, y); ctx.rotate(Math.sin(t / 800) * .16 + .1); ctx.lineCap = 'round';
+    ctx.fillStyle = '#aab3c7'; ctx.fillRect(-u * .5, -u * .25, u, u * .85);
+    ctx.strokeStyle = '#f4f6fb'; ctx.lineWidth = u * .28;
+    const wv = Math.sin(t / 130) * .45, line = (...p) => { ctx.beginPath(); ctx.moveTo(p[0], p[1]); for(let i = 2; i < p.length; i += 2) ctx.lineTo(p[i], p[i + 1]); ctx.stroke(); };
+    line(-u * .32, -u * .05, -u * .72, u * .32); line(-u * .18, u * .6, -u * .28, u * 1.15); line(u * .18, u * .6, u * .34, u * 1.1);
+    line(u * .32, -u * .05, u * .75, -u * .2, u * .75 + Math.sin(wv) * u * .5, -u * .2 - Math.cos(wv) * u * .5);
+    ctx.fillStyle = '#f4f6fb'; ctx.beginPath(); ctx.ellipse(0, u * .2, u * .42, u * .52, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = '#e8435a'; ctx.fillRect(-u * .2, u * .1, u * .16, u * .12); ctx.fillStyle = '#4dabff'; ctx.fillRect(u * .03, u * .1, u * .16, u * .12);
+    ctx.fillStyle = '#f4f6fb'; ctx.beginPath(); ctx.arc(0, -u * .6, u * .5, 0, 7); ctx.fill();
+    const v = ctx.createLinearGradient(-u * .3, -u * .9, u * .3, -u * .3); v.addColorStop(0, '#6fa8e8'); v.addColorStop(1, '#16264d'); ctx.fillStyle = v; ctx.beginPath(); ctx.ellipse(0, -u * .58, u * .37, u * .3, 0, 0, 7); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = u * .06; ctx.beginPath(); ctx.arc(-u * .08, -u * .6, u * .2, 3.4, 4.5); ctx.stroke();
+    ctx.restore();
+  }
+  const start = performance.now();
+  (function frame(now){
+    const t = now - start;
+    if(t > TOTAL){ cv.remove(); done && done(); return; }
+    ctx.clearRect(0, 0, W, H);
+    ctx.globalAlpha = clamp(t / 500) * clamp((TOTAL - t) / 600);
+    const sky = ctx.createLinearGradient(0, 0, W * .4, H);
+    sky.addColorStop(0, 'rgba(10,10,38,.95)'); sky.addColorStop(.5, 'rgba(34,18,76,.94)'); sky.addColorStop(1, 'rgba(8,22,58,.95)');
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+    glow(cx - S * .4, cy + S * .25, S * .75, 'rgba(190,70,190,.5)', .55); glow(cx + S * .45, cy - S * .2, S * .7, 'rgba(50,130,230,.5)', .55);
+    ctx.fillStyle = '#fff';
+    for(const s of stars){ ctx.save(); ctx.globalAlpha *= .3 + .7 * Math.abs(Math.sin(t / 620 + s.ph)); ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, 7); ctx.fill(); ctx.restore(); }
+    planets(t);
+    // lift-off from the bottom of the grid: a shudder, smoke, then up and away
+    const u = S * .15, y0 = g.bottom - u * 1.3;
+    if(t > 400 && t < 2400){
+      for(const s of smoke){ const a = (t - s.at) / 1000; if(a < 0 || a > 1.3) continue; ctx.save(); ctx.globalAlpha *= .75 * (1 - a / 1.3); ctx.fillStyle = s.dx > 0 ? '#e9ecf6' : '#c9cee0';
+        ctx.beginPath(); ctx.arc(cx + s.dx * (S * .05 + s.v * a * 1.6), g.bottom - S * .01 - s.r * .5 - a * S * .04, s.r * (.5 + a), 0, 7); ctx.fill(); ctx.restore(); }
+      const k = clamp((t - LIFT[0]) / (LIFT[1] - LIFT[0])), shake = t < LIFT[0] + 250 ? Math.sin(t / 14) * S * .005 : 0, sc = pop((t - 400) / 450);
+      if(k < 1) rocket(cx + shake, y0 - (y0 + u * 3) * k * k * k, u * sc, 0, t); }
+    // the heart: glitter left behind by the rocket, then two beats and a glow, then it bursts
+    const k = t < DRAW[0] ? 0 : ease((t - DRAW[0]) / (DRAW[1] - DRAW[0])) , a = (t - BURST) / 1000;
+    const b = t > BEAT && t < BURST ? 1 + .09 * Math.pow(Math.sin(clamp((t - BEAT) / (BURST - BEAT)) * Math.PI * 2), 2) : 1;
+    if(t > BEAT){ const f = t < BURST ? clamp((t - BEAT) / 350) : clamp(1 - a / .35); if(f > 0){ ctx.save(); ctx.globalAlpha *= f * .62; ctx.beginPath(); for(let i = 0; i <= 80; i++) ctx.lineTo(...heart(i / 80 * Math.PI * 2, R * b * (a > 0 ? 1 + a * .6 : 1))); ctx.closePath();
+      const q = ctx.createRadialGradient(cx - R * .3, cy - R * .4, 0, cx, cy, R * 1.3); q.addColorStop(0, '#ff9fc2'); q.addColorStop(1, '#e02860'); ctx.fillStyle = q; ctx.shadowColor = '#ff6b9d'; ctx.shadowBlur = S * .08; ctx.fill(); ctx.restore(); } }
+    for(const p of trail){ if(p.k > k || k === 0) continue;
+      let x = cx + (p.x - cx) * b, y = cy + (p.y - cy) * b, r = p.r * (.55 + .6 * Math.abs(Math.sin(t / 170 + p.ph))) * (1 + 1.6 * clamp(1 - (k - p.k) * 14));
+      ctx.save();
+      if(a > 0){ const d = p.v * (1 - Math.exp(-1.7 * a)); ctx.globalAlpha *= clamp(1.35 - a); const x1 = x + Math.cos(p.a) * d, y1 = y + Math.sin(p.a) * d + S * .1 * a * a, l = S * .05 * clamp(1.2 - a);
+        ctx.strokeStyle = p.c; ctx.lineWidth = r; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x1 - Math.cos(p.a) * l, y1 - Math.sin(p.a) * l); ctx.stroke(); x = x1; y = y1; }
+      ctx.fillStyle = p.c; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.restore(); }
+    // the astronaut drifts in to the corner and waves
+    if(t > 2300){ const e = ease((t - 2300) / 1700), ax = g.right - S * .13, ay = g.bottom - S * .15; astronaut(W + S * .2 + (ax - W - S * .2) * e, ay + Math.sin(t / 650) * S * .015 - (1 - e) * S * .1, S * .065, t); }
+    // the rocket comes back from below, draws the heart, and flies off over the top
+    if(t > BACK){ const s = S * .075, tip = along(0);
+      if(t < DRAW[0]){ const e = (t - BACK) / (DRAW[0] - BACK), q = 1 - (1 - e) * (1 - e); rocket(tip[0], H + s * 3 + (tip[1] - H - s * 3) * q, s, 0, t); }
+      else if(k < 1){ const p = along(k), n = along(Math.min(1, k + .006)), m = along(Math.max(0, k - .006)); rocket(p[0], p[1], s, Math.atan2(n[1] - m[1], n[0] - m[0]) + Math.PI / 2, t); }
+      else { const e = (t - DRAW[1]) / 900, ang = Math.PI * 1.15 - 0; if(e < 1){ const ex = tip[0] - e * e * S * .5 - e * S * .1, ey = tip[1] + e * e * (H - tip[1] + s * 4); rocket(ex, ey, s, ang, t); } } }
+    ctx.globalAlpha = 1;
+    requestAnimationFrame(frame);
+  })(start);
+}
+// ---- Win animation (end) ----
+
+// ---------- Replay the win animation (owner, 8 Dec 2026) ----------
+// Once the puzzle is solved, the win animation plays again every time the page is opened or refreshed, whenever the
+// grid is tapped, and from a "↻ Replay" button in the middle of the grid. Only on pages with an animation
+// (HAS_WIN_ANIM, set by gg.js next to WIN_ART), and not for reduced-motion users. The score form isn't shown again.
+(function(){
+  if(typeof HAS_WIN_ANIM === 'undefined' || !HAS_WIN_ANIM) return;
+  if(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const wrap = gridEl.closest('.grid-wrap') || gridEl.parentNode;
+  const css = document.createElement('style');
+  css.textContent = '.grid-wrap{position:relative;}' +
+    '.replay-btn{display:none;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:5;align-items:center;gap:6px;' +
+    'font-family:inherit;font-size:15px;font-weight:700;padding:10px 18px;border:0;border-radius:999px;background:rgba(0,0,0,.85);color:#fff;' +
+    'cursor:pointer;box-shadow:0 2px 12px rgba(0,0,0,.3);white-space:nowrap;}' +
+    '.replay-btn .ic{font-size:19px;line-height:1;}' +
+    '.grid-wrap.can-replay .replay-btn{display:inline-flex;}.grid-wrap.can-replay{cursor:pointer;}';
+  document.head.appendChild(css);
+  const btn = document.createElement('button');
+  btn.type = 'button'; btn.className = 'replay-btn';
+  btn.innerHTML = '<span class="ic">↻</span>Replay';
+  btn.setAttribute('aria-label', 'Replay the win animation');
+  wrap.appendChild(btn);
+  let playing = false;
+  const refresh = () => wrap.classList.toggle('can-replay', !!state.solved && !playing);
+  // Every play (the first solve too) goes through here, so the button hides while an animation runs.
+  const basePlay = playWinArt;
+  playWinArt = function(g, s, done){
+    playing = true; refresh();
+    basePlay(g, s, () => { playing = false; refresh(); done && done(); });
+  };
+  function replay(){
+    if(!state.solved || playing) return;
+    if(document.getElementById('winOverlay').classList.contains('show')) return;
+    playWinArt(gridEl, WIN_ART, null);
+  }
+  // A tap anywhere on a solved grid replays it (and doesn't move the selection).
+  wrap.addEventListener('click', e => { if(state.solved){ e.stopPropagation(); e.preventDefault(); btn.blur(); replay(); } }, true);
+  refresh();
+  if(RELEASED && state.solved) setTimeout(replay, 450);   // coming back to a solved puzzle
+})();
+
+// ---------- High scores (Firebase) ----------
+const firebaseConfig = {
+  apiKey: "AIzaSyDPRO3fS8hrhU2Mbe17U9TEgx1IR3ig3T0",
+  authDomain: "gg-mini-crossword.firebaseapp.com",
+  projectId: "gg-mini-crossword",
+  storageBucket: "gg-mini-crossword.firebasestorage.app",
+  messagingSenderId: "1059859771208",
+  appId: "1:1059859771208:web:43d0f51b589e903a9dcd7d",
+  measurementId: "G-T5PV4F7KT2"
+};
+
+// ---------- Shared UI text (messages.js), with safe built-in fallback ----------
+const DEFAULT_MESSAGES = {
+  winTitle: "You solved it!",
+  winTime: (t) => `Your time: ${t}`,
+  initialsLabel: "Enter your initials",
+  initialsPlaceholder: "AAA",
+  saveButton: "Save",
+  savingText: "Saving…",
+  savedText: "Score saved!",
+  alreadyLoggedText: "Score already logged (first solve only).",
+  invalidInitialsText: "Enter exactly 3 letters.",
+  saveErrorText: "Couldn't save — check your connection and try again.",
+  leaderboardLinkText: "View full leaderboard →",
+  closeButtonText: "Close"
+};
+const MSG = Object.assign({}, DEFAULT_MESSAGES, window.GG_MESSAGES || {});
+
+function applyStaticMessages(){
+  document.getElementById('winTitle').textContent = MSG.winTitle;
+  document.getElementById('initialsLabel').textContent = MSG.initialsLabel;
+  document.getElementById('initialsInput').placeholder = MSG.initialsPlaceholder;
+  document.getElementById('submitScoreBtn').textContent = MSG.saveButton;
+  document.getElementById('leaderboardLink').textContent = MSG.leaderboardLinkText;
+  document.getElementById('closeWin').textContent = MSG.closeButtonText;
+}
+applyStaticMessages();
+
+// ---------- One score per device ----------
+const SCORED_KEY = 'gg-mini-scored::' + PUZZLE_ID;
+function hasScored(){
+  try{ return localStorage.getItem(SCORED_KEY) === '1'; }catch(e){ return false; }
+}
+function markScored(){
+  try{ localStorage.setItem(SCORED_KEY, '1'); }catch(e){ /* storage unavailable */ }
+}
+
+let _fb = null;
+async function getFirebase(){
+  if(_fb) return _fb;
+  const [{ initializeApp }, fs] = await Promise.all([
+    import('https://www.gstatic.com/firebasejs/10.13.2/firebase-app.js'),
+    import('https://www.gstatic.com/firebasejs/10.13.2/firebase-firestore.js')
+  ]);
+  const app = initializeApp(firebaseConfig);
+  const db = fs.getFirestore(app);
+  _fb = { db, fs };
+  return _fb;
+}
+
+// Persistent random per-browser token — generated once, reused for every
+// puzzle on this site. Not tied to network/IP, so different people on the
+// same wifi each get their own token and don't block each other.
+function getDeviceToken(){
+  const KEY = 'gg-mini-device-token';
+  try{
+    let tok = localStorage.getItem(KEY);
+    if(!tok){
+      tok = (window.crypto && crypto.randomUUID)
+        ? crypto.randomUUID()
+        : (Date.now().toString(36) + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2));
+      localStorage.setItem(KEY, tok);
+    }
+    return tok;
+  }catch(e){
+    return null; // storage unavailable — score still saves, just without the device-level lock
+  }
+}
+
+async function submitScore(initials, timeMs){
+  const { db, fs } = await getFirebase();
+  const token = getDeviceToken();
+
+  const batch = fs.writeBatch(db);
+  const scoreRef = fs.doc(fs.collection(db, 'scores'));
+  batch.set(scoreRef, {
+    puzzleId: PUZZLE_ID,
+    initials,
+    timeMs,
+    createdAt: fs.serverTimestamp()
+  });
+
+  if(token){
+    // Deterministic doc ID (puzzle + device token): Firestore's create-only
+    // rule on this collection rejects a second write to the same ID,
+    // enforcing one score per browser per puzzle. Not publicly readable.
+    const lockRef = fs.doc(db, 'deviceLocks', PUZZLE_ID + '::' + token);
+    batch.set(lockRef, {
+      puzzleId: PUZZLE_ID,
+      token,
+      createdAt: fs.serverTimestamp()
+    });
+  }
+
+  await batch.commit();
+}
+
+// ---------- This device's solve, saved in Firestore (owner, 8 Dec 2026) ----------
+// Every solve is saved as solves/<puzzle>::<device token> with its time (score or not), and read back on each
+// visit, so the device always shows its real solve time. A solve from before this is repaired: the device's lock
+// and its leaderboard score were written in one batch, so they share a server time; that score's time is used.
+function applySolveTime(ms){
+  if(typeof ms !== 'number' || !(ms > 0)) return;
+  const wasSolved = state.solved;
+  state.solved = true;
+  state.solvedTimeMs = ms;
+  state.startTime = Date.now() - ms;
+  clearInterval(state.timerInterval);
+  if(!wasSolved){ state.grid = SOLUTION.map(row=>row.map(ch=>ch==='#' ? '' : ch)); render(); }
+  tick();
+  saveProgress();
+}
+async function syncSolve(){
+  if(!RELEASED) return;
+  const token = getDeviceToken();
+  if(!token) return;
+  const id = PUZZLE_ID + '::' + token;
+  try{
+    const { db, fs } = await getFirebase();
+    const snap = await fs.getDoc(fs.doc(db, 'solves', id));
+    if(snap.exists()){ applySolveTime(snap.data().timeMs); return; }
+    if(!state.solved && !hasScored()) return;          // not solved on this device yet
+    let ms = null, repaired = false;
+    try{
+      const lock = await fs.getDoc(fs.doc(db, 'deviceLocks', id));
+      const t = lock.exists() && lock.data().createdAt ? lock.data().createdAt.toMillis() : null;
+      if(t !== null){
+        const scores = await fs.getDocs(fs.query(fs.collection(db, 'scores'), fs.where('puzzleId', '==', PUZZLE_ID)));
+        let best = null;
+        scores.forEach(d=>{
+          const c = d.data().createdAt;
+          if(!c || typeof d.data().timeMs !== 'number') return;
+          const diff = Math.abs(c.toMillis() - t);
+          if(diff <= 2000 && (!best || diff < best.diff)) best = { diff, ms: d.data().timeMs };
+        });
+        if(best){ ms = best.ms; repaired = true; }
+      }
+    }catch(e){ /* no lock to read: use this device's own time */ }
+    if(ms === null && state.solved) ms = state.solvedTimeMs;
+    if(typeof ms !== 'number' || !(ms > 0)) return;
+    ms = Math.round(ms);
+    const rec = { puzzleId: PUZZLE_ID, token, timeMs: ms, createdAt: fs.serverTimestamp() };
+    if(repaired) rec.repaired = true;
+    await fs.setDoc(fs.doc(db, 'solves', id), rec);
+    applySolveTime(ms);
+  }catch(e){ /* offline: tried again on the next visit */ }
+}
+syncSolve();
+
+async function loadTopScores(max){
+  const { db, fs } = await getFirebase();
+  const q = fs.query(fs.collection(db, 'scores'), fs.where('puzzleId', '==', PUZZLE_ID));
+  const snap = await fs.getDocs(q);
+  const rows = [];
+  snap.forEach(doc=>rows.push(doc.data()));
+  rows.sort((a,b)=>(a.timeMs||0)-(b.timeMs||0));
+  return rows.slice(0, max);
+}
+
+function formatMs(ms){
+  const secs = Math.floor(ms/1000);
+  const m = Math.floor(secs/60), s = secs%60;
+  return `${m}:${s.toString().padStart(2,'0')}`;
+}
+
+function resetScoreForm(){
+  const form = document.getElementById('scoreForm');
+  const alreadyMsg = document.getElementById('alreadyLoggedMsg');
+  const input = document.getElementById('initialsInput');
+  const btn = document.getElementById('submitScoreBtn');
+  const msg = document.getElementById('scoreMsg');
+  const mini = document.getElementById('miniBoard');
+
+  msg.textContent = '';
+  msg.classList.remove('error');
+  mini.style.display = 'none';
+  mini.innerHTML = '';
+
+  if(hasScored()){
+    form.style.display = 'none';
+    alreadyMsg.style.display = '';
+    alreadyMsg.textContent = MSG.alreadyLoggedText;
+  }else{
+    form.style.display = '';
+    alreadyMsg.style.display = 'none';
+    input.value = '';
+    input.disabled = false;
+    btn.disabled = false;
+  }
+}
+
+const initialsInput = document.getElementById('initialsInput');
+const submitScoreBtn = document.getElementById('submitScoreBtn');
+const scoreMsg = document.getElementById('scoreMsg');
+
+initialsInput.addEventListener('input', ()=>{
+  initialsInput.value = initialsInput.value.toUpperCase().replace(/[^A-Z]/g,'').slice(0,3);
+});
+initialsInput.addEventListener('keydown', (e)=>{
+  if(e.key==='Enter') submitScoreBtn.click();
+});
+
+submitScoreBtn.addEventListener('click', async ()=>{
+  if(hasScored()){
+    resetScoreForm();
+    return;
+  }
+  const initials = initialsInput.value.trim();
+  if(initials.length!==3){
+    scoreMsg.textContent = MSG.invalidInitialsText;
+    scoreMsg.classList.add('error');
+    return;
+  }
+  initialsInput.disabled = true;
+  submitScoreBtn.disabled = true;
+  scoreMsg.classList.remove('error');
+  scoreMsg.textContent = MSG.savingText;
+  try{
+    await submitScore(initials, state.solvedTimeMs || 0);
+    markScored();
+    scoreMsg.textContent = MSG.savedText;
+    document.getElementById('scoreForm').style.display = 'none';
+    try{
+      const top = await loadTopScores(5);
+      const mini = document.getElementById('miniBoard');
+      let html = '<table><thead><tr><th>#</th><th>Initials</th><th style="text-align:right;">Time</th></tr></thead><tbody>';
+      top.forEach((row,i)=>{
+        html += `<tr><td>${i+1}</td><td>${(row.initials||'').toUpperCase()}</td><td class="time">${formatMs(row.timeMs||0)}</td></tr>`;
+      });
+      html += '</tbody></table>';
+      mini.innerHTML = html;
+      mini.style.display = '';
+    }catch(e){ /* leaderboard preview optional — ignore failure */ }
+  }catch(e){
+    console.error(e);
+    if(e && e.code === 'permission-denied'){
+      // Most likely: a score was already logged from this network for this puzzle.
+      markScored();
+      resetScoreForm();
+    }else{
+      scoreMsg.textContent = MSG.saveErrorText;
+      scoreMsg.classList.add('error');
+      initialsInput.disabled = false;
+      submitScoreBtn.disabled = false;
+    }
+  }
+});
+</script>
+<script src="puzzle-extras.js?v=5"></script>
+</body>
+</html>
