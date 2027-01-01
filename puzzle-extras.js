@@ -14,6 +14,7 @@
 //      browser's Back button (the page can come back from the browser's memory with its old clock running).
 //   5. Add score: on a solved puzzle whose score was never saved from this device, an "Add score" button takes the
 //      Hint button's place and opens the win screen, so initials can be entered days later (owner, 1 Jan 2027).
+//   6. A link to The GG Wordle on the win screen (owner, 1 Jan 2027).
 (function(){
   if(typeof state === 'undefined' || typeof SOLUTION === 'undefined') return;
   const app = document.querySelector('.app');
@@ -39,6 +40,7 @@
     '.gg-hint.spent{opacity:.55;}',
     '.gg-add{display:none;color:#fff;background:#000;}',
     '.gg-add.show{display:inline-block;}',
+    '.gg-other{display:inline-flex;align-items:center;gap:10px;min-height:44px;margin-top:14px;font-size:15px;font-weight:600;color:#000;text-underline-offset:3px;}',
     '.gg-pop{position:fixed;z-index:20;width:230px;max-width:calc(100vw - 20px);background:#fff;border:2px solid #d0302b;border-radius:10px;',
     '  padding:10px 12px;font-size:13px;line-height:1.45;color:#000;text-align:left;box-shadow:0 4px 16px rgba(0,0,0,.18);}',
     '.gg-pop b{display:block;margin-bottom:3px;}',
@@ -347,6 +349,13 @@
   });
   // The button goes while the win screen is open, and comes back if it's closed without saving.
   new MutationObserver(updateAddScore).observe(overlayEl, { attributes:true, attributeFilter:['class'] });
+
+  // ---------- 6. The other game ----------
+  const other = document.createElement('a');
+  other.className = 'gg-other';
+  other.href = 'https://baxterjamie-source.github.io/GGWordle/#archive';
+  other.innerHTML = '<img src="ggwordle.svg" alt="" width="28" height="28">Play The GG Wordle';
+  document.getElementById('closeWin').after(other);
 
   // ---------- Hooks into the page's own functions ----------
   const origSave = saveProgress;
