@@ -89,7 +89,8 @@ ${GAMES.map(block).join('\n')}
 </table></td></tr></table></body></html>`;
 }
 const text = (name, token) => `Hi ${name},\n\nGG games are ready!\n\n${GAMES.map(g => `${g.name}: ${g.news}\nPlay: ${g.play}\nArchive: ${g.archive}`).join('\n\n')}\n\nWhy am I getting this? ${WHY.replace(/<\/?b>/g, '')}\nChange or stop these emails: ${SITE}email.html?t=${token}\n`;
-const subject = 'GG games are ready!';
+// The date makes each week's email easy to find in a search (owner, 1 Jan 2027), e.g. "GG games ready for Jan 6, 2027".
+const subject = `GG games ready for ${new Date(`${date}T12:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', year: 'numeric', month: 'short', day: 'numeric' })}`;
 
 /* ---------- who gets it ---------- */
 // The fixed list (secret LIST) is kept as subscriptions too, so their "change or stop" link works the same way.
