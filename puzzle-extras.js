@@ -12,6 +12,8 @@
 //      the time would sit on the leaderboard and whether it beat the first time.
 //   4. The timer stays paused while the player is away in the archive, including when they come back with the
 //      browser's Back button (the page can come back from the browser's memory with its old clock running).
+//   5. Add score: on a solved puzzle whose score was never saved from this device, an "Add score" button takes the
+//      Hint button's place and opens the win screen, so initials can be entered days later (owner, 1 Jan 2027).
 (function(){
   if(typeof state === 'undefined' || typeof SOLUTION === 'undefined') return;
   const app = document.querySelector('.app');
@@ -35,12 +37,14 @@
     '.gg-hint{display:none;color:#b0201c;border:2px solid #d0302b;padding:1px 8px;}',
     '.gg-hint.show{display:inline-block;}',
     '.gg-hint.spent{opacity:.55;}',
+    '.gg-add{display:none;color:#fff;background:#000;}',
+    '.gg-add.show{display:inline-block;}',
     '.gg-pop{position:fixed;z-index:20;width:230px;max-width:calc(100vw - 20px);background:#fff;border:2px solid #d0302b;border-radius:10px;',
     '  padding:10px 12px;font-size:13px;line-height:1.45;color:#000;text-align:left;box-shadow:0 4px 16px rgba(0,0,0,.18);}',
     '.gg-pop b{display:block;margin-bottom:3px;}',
     '.gg-pop p{margin:6px 0 0;}',
     '.meta-row .gg-archive{margin-right:auto;}',
-    '.meta-row .gg-hint{margin-right:8px;}',
+    '.meta-row .gg-hint,.meta-row .gg-add{margin-right:8px;}',
     '.grid-wrap{position:relative;}',
     '.gg-hint-box{position:absolute;z-index:4;pointer-events:none;border:5px solid #e0201c;border-radius:4px;',
     '  box-shadow:0 0 0 1px #fff, inset 0 0 0 1px #fff;transition:opacity .35s;}',
@@ -66,6 +70,11 @@
   const hintBtn = document.createElement('button');
   hintBtn.type = 'button';
   hintBtn.className = 'gg-pill gg-hint';
+  const addBtn = document.createElement('button');
+  addBtn.type = 'button';
+  addBtn.className = 'gg-pill gg-add';
+  addBtn.textContent = 'Add score';
+  addBtn.title = 'Put your initials and time on the leaderboard';
   const dateRow = document.querySelector('.date-row');
   const metaRow = document.querySelector('.meta-row');
   if(dateRow){
@@ -77,6 +86,7 @@
     if(kb) left.appendChild(kb);
     dateRow.appendChild(right);
     right.appendChild(hintBtn);
+    right.appendChild(addBtn);
     right.appendChild(timerEl);
     // narrow phones: "Dec 16 · Puzzle 18" instead of "December 16, 2026 · Puzzle 18", so it all fits on one line
     const dateEl = dateRow.querySelector('.puzzle-date');
@@ -88,6 +98,7 @@
   }else if(metaRow){
     metaRow.insertBefore(archive, metaRow.firstChild);
     metaRow.insertBefore(hintBtn, timerEl);
+    metaRow.insertBefore(addBtn, timerEl);
   }
 
   // ---------- 2. Hints ----------
@@ -308,6 +319,35 @@
     }
   }
 
+  // ---------- 5. Add a score after the fact ----------
+  const overlayEl = document.getElementById('winOverlay');
+  let lockAsked = false;
+  function updateAddScore(){
+    const can = RELEASED && state.solved && !inReplay() && !hasScored() && state.solvedTimeMs > 0;
+    // Once per visit, ask Firestore whether this device already has a score here (its own note of it can be lost).
+    if(can && !lockAsked){
+      lockAsked = true;
+      (async () => {
+        try{
+          const token = getDeviceToken();
+          if(!token) return;
+          const { db, fs } = await getFirebase();
+          const lock = await fs.getDoc(fs.doc(db, 'deviceLocks', PUZZLE_ID + '::' + token));
+          if(lock.exists()){ markScored(); updateAddScore(); }
+        }catch(e){ /* offline: the button stays, and saving says if it can't */ }
+      })();
+    }
+    addBtn.classList.toggle('show', can && !overlayEl.classList.contains('show'));
+  }
+  addBtn.addEventListener('click', () => {
+    document.getElementById('winTime').textContent = MSG.winTime(fmt(state.solvedTimeMs));
+    resetScoreForm();
+    overlayEl.classList.add('show');
+    if(!hasScored()) document.getElementById('initialsInput').focus();
+  });
+  // The button goes while the win screen is open, and comes back if it's closed without saving.
+  new MutationObserver(updateAddScore).observe(overlayEl, { attributes:true, attributeFilter:['class'] });
+
   // ---------- Hooks into the page's own functions ----------
   const origSave = saveProgress;
   saveProgress = function(){
@@ -336,10 +376,11 @@
     }
     origApply(ms);
     updatePlayAgain();
+    updateAddScore();
   };
 
   const origRender = render;
-  render = function(){ origRender(); updateHint(); };
+  render = function(){ origRender(); updateHint(); updateAddScore(); };
 
   // ---------- 4. Timer paused while away (Back button / browser memory) ----------
   let hiddenAt = null;
@@ -354,4 +395,5 @@
   else if(wantReplay && replayAllowedNow()){ wantReplay = false; startReplay(); }
   updateHint();
   updatePlayAgain();
+  updateAddScore();
 })();
