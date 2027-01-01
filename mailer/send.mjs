@@ -1,25 +1,24 @@
-// The GG Mini Wednesday email. Run by .github/workflows/wednesday-email.yml (GitHub Actions), 8 am Toronto time.
+// The GG games Wednesday email (GG Mini and GG Wordle). Run by .github/workflows/wednesday-email.yml, 8 am Toronto time.
 // Built like GGChampagne's « Suivez-nous » mailer. No secrets in this file: they come from the repo's Actions secrets.
 //   GMAIL_USER, GMAIL_APP_PASSWORD   Jamie's Gmail + an app password (Google account → Security → App passwords)
 //   FIREBASE_SA                      a service-account key (JSON) for gg-mini-crossword, so the job can read the
 //                                    private sign-ups (the public rules never let anyone list them)
 //   LIST                             JSON, the fixed list: [{"name":"…","email":"…"}, …]
-// The email: the new puzzle (number, size), a mini empty grid, ONE teaser clue from a short (3–4 letter) word, a Play
-// button, and a "why am I getting this?" note. No leaderboard (the owner, 8 Dec 2026).
-// Sent only when a page gg-mini-<today>.html exists. The teaser is picked from the 3–4 letter words by the puzzle's
-// date (the same pick every time); to choose one yourself, add it to teasers.json, e.g. {"gg-mini-2026-12-16": "8A"}.
+// The email: one block per game (icon, name, what's new, a Play button) and a "why am I getting this?" note. It never
+// shows a puzzle, a clue or the leaderboard (owner, 1 Jan 2027). To add a game, add it to GAMES below.
+// Sent only when a page gg-mini-<today>.html exists. The GG Wordle has a new word every day, so it's always ready.
 // Usage:  node send.mjs                                 (the scheduled run: works out the day and hour itself)
 //         node send.mjs --dry --date=2026-12-16         (no Firebase, no sending: writes a preview to ./out)
 //         node send.mjs --test=you@example.com [--date=2026-12-16]   (sends one email to that address only)
 import fs from 'node:fs';
 import path from 'node:path';
-import vm from 'node:vm';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.join(HERE, '..');
 const SITE = process.env.SITE_URL || 'https://baxterjamie-source.github.io/GGMini/';
+const WORDLE = 'https://baxterjamie-source.github.io/GGWordle/';
 const arg = k => { const a = process.argv.find(x => x === `--${k}` || x.startsWith(`--${k}=`)); return a ? (a.includes('=') ? a.split('=').slice(1).join('=') : true) : null; };
 const DRY = !!arg('dry'), TEST = arg('test');
 
@@ -45,101 +44,52 @@ const PUZZLE_ID = `gg-mini-${date}`;
 const file = path.join(REPO, `${PUZZLE_ID}.html`);
 if (!fs.existsSync(file)) { console.log('no puzzle today:', PUZZLE_ID); process.exit(0); }
 const page = fs.readFileSync(file, 'utf8');
-const grab = name => {
-  const m = new RegExp(`const ${name}\\s*=\\s*`).exec(page);
-  if (!m) throw new Error(`${name} not found in ${PUZZLE_ID}.html`);
-  let i = m.index + m[0].length, depth = 0, q = null;   // read up to the matching close bracket
-  for (let j = i; j < page.length; j++) {
-    const c = page[j];
-    if (q) { if (c === '\\') j++; else if (c === q) q = null; continue; }
-    if (c === '"' || c === "'" || c === '`') q = c;
-    else if (c === '[' || c === '{') depth++;
-    else if (c === ']' || c === '}') { if (--depth === 0) return vm.runInNewContext('(' + page.slice(i, j + 1) + ')'); }
-  }
-  throw new Error(`${name}: no end`);
-};
-const SOLUTION = grab('SOLUTION'), CLUES = grab('CLUES');
-const ROWS = SOLUTION.length, COLS = SOLUTION[0].length;
 const dateLine = (/class="puzzle-date">([^<]*)</.exec(page)?.[1] || '').trim();       // "December 16, 2026 · Puzzle 18"
 const label = (dateLine.split('·')[1] || 'New Puzzle').trim();                        // "Puzzle 18" or "Bonus Puzzle"
 
-// numbering, as the page works it out
-const black = (r, c) => r < 0 || c < 0 || r >= ROWS || c >= COLS || SOLUTION[r][c] === '#';
-const nums = [], words = [];
-let n = 0;
-for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
-  if (black(r, c)) continue;
-  const a = black(r, c - 1) && !black(r, c + 1), d = black(r - 1, c) && !black(r + 1, c);
-  if (!a && !d) continue;
-  nums.push({ r, c, n: ++n });
-  for (const [dir, dr, dc, starts] of [['A', 0, 1, a], ['D', 1, 0, d]]) {
-    if (!starts) continue;
-    const cells = [];
-    for (let rr = r, cc = c; !black(rr, cc); rr += dr, cc += dc) cells.push([rr, cc]);
-    words.push({ id: n + dir, num: n, dir, cells, clue: CLUES[dir === 'A' ? 'across' : 'down']?.[n] });
-  }
-}
-
-// the teaser: a short word (3–4 letters), chosen by teasers.json or by the date
-let picks = {};
-try { picks = JSON.parse(fs.readFileSync(path.join(HERE, 'teasers.json'), 'utf8').replace(/^﻿/, '')); } catch { }
-const short = words.filter(w => w.cells.length >= 3 && w.cells.length <= 4 && w.clue);
-let teaser = words.find(w => w.id === String(picks[PUZZLE_ID] || '').toUpperCase());
-if (!teaser && short.length) teaser = short[parseInt(crypto.createHash('sha256').update(PUZZLE_ID).digest('hex').slice(0, 8), 16) % short.length];
-console.log(`${label}, ${ROWS}×${COLS}, teaser ${teaser ? `${teaser.id} "${teaser.clue}" (${teaser.cells.length})` : 'none'}`);
+console.log(label);
 
 /* ---------- the email ---------- */
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const PLAY = `${SITE}${PUZZLE_ID}.html`;
-function gridHtml() {
-  const size = Math.max(16, Math.min(22, Math.floor(190 / Math.max(ROWS, COLS))));
-  const on = new Set((teaser?.cells || []).map(([r, c]) => `${r},${c}`));
-  const first = teaser ? teaser.cells[0].join(',') : '';
-  let h = '';
-  for (let r = 0; r < ROWS; r++) {
-    h += '<tr>';
-    for (let c = 0; c < COLS; c++) {
-      const k = `${r},${c}`, num = nums.find(x => x.r === r && x.c === c);
-      const bg = black(r, c) ? '#000' : k === first ? '#ffe23e' : on.has(k) ? '#c8e6ff' : '#fff';
-      h += `<td style="width:${size}px;height:${size}px;border:1px solid #000;background:${bg};font-size:7px;line-height:1;vertical-align:top;padding:1px;color:#333">${num ? num.n : ''}</td>`;
-    }
-    h += '</tr>';
-  }
-  return `<table role="presentation" cellpadding="0" cellspacing="0" style="border:2px solid #000;border-collapse:collapse">${h}</table>`;
-}
-const WHY = "You're on the list for the GG Mini, a small weekly crossword made by Jamie. A reminder goes out <b>every Wednesday at 8 am</b> (Toronto time) when a new puzzle unlocks, and only then.";
+const day = new Date(`${date}T12:00:00Z`).toLocaleDateString('en-CA', { timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric' });
+// Each game's own colour, and its icon as a PNG on its site (email apps don't show SVG).
+const GAMES = [
+  { name: 'The GG Mini', what: 'Crossword', news: `${label} is out today.`, play: `${SITE}${PUZZLE_ID}.html`, archive: `${SITE}archive.html`, icon: `${SITE}apple-touch-icon.png`, bg: '#c8e6ff', edge: '#9fcdf2' },
+  { name: 'The GG Wordle', what: 'Word game', news: 'A new word every day.', play: WORDLE, archive: `${WORDLE}#archive`, icon: `${WORDLE}apple-touch-icon.png`, bg: '#cfebd5', edge: '#93cda0' },
+];
+const WHY = "You're on the list for the GG games, made by Jamie. This email goes out <b>on Wednesdays at 8 am</b> (Toronto time) when a new GG Mini unlocks, and only then.";
+const SERIF = "font-family:'Times New Roman',Georgia,serif;font-weight:700";
+const block = g => `<tr><td style="padding:0 20px 14px">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${g.bg};border:1px solid ${g.edge};border-radius:10px"><tr>
+    <td width="72" style="padding:16px 0 16px 16px"><a href="${g.play}"><img src="${g.icon}" width="72" height="72" alt="${esc(g.name)}" style="display:block;border:0;border-radius:8px"></a></td>
+    <td style="padding:16px">
+      <div style="${SERIF};font-size:23px;line-height:1.15">${esc(g.name)}</div>
+      <div style="font-size:14px;line-height:1.4;color:#333;margin:3px 0 11px">${esc(g.what)}. ${esc(g.news)}</div>
+      <a href="${g.play}" style="display:inline-block;background:#000;color:#fff;text-decoration:none;padding:10px 24px;border-radius:999px;font-weight:700;font-size:15px">Play</a>
+      &nbsp; <a href="${g.archive}" style="color:#000;font-size:14px">Archive</a>
+    </td>
+  </tr></table>
+</td></tr>`;
 function html(name, token) {
   const manage = `${SITE}email.html?t=${token}`;
-  return `<!doctype html><html><head><meta charset="utf-8"></head>
+  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
 <body style="margin:0;background:#f6f6f6;font-family:-apple-system,BlinkMacSystemFont,'Helvetica Neue',Helvetica,Arial,sans-serif;color:#000">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:24px 12px">
-<table role="presentation" width="420" cellpadding="0" cellspacing="0" style="max-width:420px;background:#fff;border:1px solid #d3d6da;border-radius:8px">
-<tr><td align="center" style="padding:22px 20px 6px">
-  <div style="font-size:11px;letter-spacing:2px;text-transform:uppercase;color:#767676;font-weight:600">Crossword</div>
-  <div style="font-family:'Times New Roman',Georgia,serif;font-weight:700;font-size:34px;letter-spacing:.5px;margin-top:2px">The GG Mini</div>
-  <div style="font-size:12px;color:#767676;margin-top:4px">${esc(dateLine)}</div>
+<table role="presentation" width="440" cellpadding="0" cellspacing="0" style="width:100%;max-width:440px;background:#fff;border:1px solid #d3d6da;border-radius:10px">
+<tr><td align="center" style="padding:24px 20px 4px">
+  <div style="${SERIF};font-size:30px;line-height:1.1">GG games are ready!</div>
+  <div style="font-size:13px;color:#666;margin-top:6px">${esc(day)}</div>
 </td></tr>
-<tr><td align="center" style="padding:14px 20px 4px">${gridHtml()}</td></tr>
-<tr><td style="padding:16px 20px 4px;font-size:15px;line-height:1.5">
-  Hi ${esc(name)},<br>A new GG Mini is ready to solve: <b>${esc(label)}</b>, a ${ROWS}×${COLS} grid.
-</td></tr>
-${teaser ? `<tr><td style="padding:8px 20px">
-  <div style="font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:#767676;font-weight:600;margin-bottom:6px">Teaser clue</div>
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f6f6f6;border-radius:6px"><tr>
-    <td style="padding:12px 14px;font-size:15px;font-weight:500"><b style="margin-right:5px">${teaser.id}</b>${esc(teaser.clue)} <span style="color:#767676;font-weight:400">(${teaser.cells.length})</span></td>
-  </tr></table>
-</td></tr>` : ''}
-<tr><td align="center" style="padding:18px 20px 22px">
-  <a href="${PLAY}" style="display:inline-block;background:#000;color:#fff;text-decoration:none;padding:12px 26px;border-radius:999px;font-weight:700;font-size:15px">Play ${esc(label)} →</a>
-</td></tr>
+<tr><td style="padding:16px 20px 16px;font-size:16px;line-height:1.5">Hi ${esc(name)},<br>Time to play. Here's what's waiting for you:</td></tr>
+${GAMES.map(block).join('\n')}
 <tr><td style="padding:14px 20px 18px;font-size:12px;line-height:1.5;color:#555;border-top:1px solid #d3d6da">
   <b>Why am I getting this?</b> ${WHY}<br>
-  <a href="${manage}" style="color:#000">Change or stop these emails</a> · <a href="${SITE}archive.html" style="color:#000">Archive &amp; high scores</a>
+  <a href="${manage}" style="color:#000">Change or stop these emails</a>
 </td></tr>
 </table></td></tr></table></body></html>`;
 }
-const text = (name, token) => `Hi ${name},\n\nA new GG Mini is ready to solve: ${label}, a ${ROWS}×${COLS} grid.\n\n${teaser ? `Teaser clue: ${teaser.id} ${teaser.clue} (${teaser.cells.length})\n\n` : ''}Play: ${PLAY}\n\nWhy am I getting this? ${WHY.replace(/<\/?b>/g, '')}\nChange or stop these emails: ${SITE}email.html?t=${token}\n`;
-const subject = `The GG Mini · ${label} is ready`;
+const text = (name, token) => `Hi ${name},\n\nGG games are ready!\n\n${GAMES.map(g => `${g.name}: ${g.news}\nPlay: ${g.play}\nArchive: ${g.archive}`).join('\n\n')}\n\nWhy am I getting this? ${WHY.replace(/<\/?b>/g, '')}\nChange or stop these emails: ${SITE}email.html?t=${token}\n`;
+const subject = 'GG games are ready!';
 
 /* ---------- who gets it ---------- */
 // The fixed list (secret LIST) is kept as subscriptions too, so their "change or stop" link works the same way.
@@ -180,7 +130,7 @@ if (!DRY && !TEST) {
   const log = snap.exists ? snap.data() : null;
   if (log && log.done !== false) { console.log('already sent', date); process.exit(0); }
   if (log) { already = new Set((log.sent || []).map(e => e.toLowerCase())); console.log(`resuming: ${already.size} already sent earlier today`); }
-  else await logRef.set({ at: new Date(), puzzle: PUZZLE_ID, teaser: teaser?.id || null, done: false, sent: [] });
+  else await logRef.set({ at: new Date(), puzzle: PUZZLE_ID, done: false, sent: [] });
 }
 const people = (TEST ? [{ name: 'Test', email: TEST, token: 'test' }] : await recipients(db)).filter(p => !already.has(p.email.toLowerCase()));
 let mailer = null;
@@ -191,7 +141,7 @@ if (!DRY) {
 let sent = 0;
 const failed = [];
 for (const p of people) {
-  const msg = { from: `"The GG Mini" <${process.env.GMAIL_USER || 'jamie@example.com'}>`, to: `"${p.name}" <${p.email}>`, subject, html: html(p.name, p.token), text: text(p.name, p.token),
+  const msg = { from: `"GG Games" <${process.env.GMAIL_USER || 'jamie@example.com'}>`, to: `"${p.name}" <${p.email}>`, subject, html: html(p.name, p.token), text: text(p.name, p.token),
     headers: { 'List-Unsubscribe': `<${SITE}email.html?t=${p.token}>` } };
   if (DRY) {
     fs.mkdirSync(path.join(HERE, 'out'), { recursive: true });
