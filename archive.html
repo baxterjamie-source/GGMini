@@ -71,6 +71,8 @@
     padding:6px 14px;
   }
   .email-pill:active{opacity:0.7;}
+  /* The link to The GG Wordle (owner, 1 Jan 2027) */
+  .other-game{display:inline-flex;align-items:center;gap:10px;min-height:44px;margin-top:10px;font-size:15px;font-weight:600;color:#000;text-underline-offset:3px;}
   /* Re-Play (owner, 11 Dec 2026): a button that explains the rule, and a Re-Play button on puzzles you can play again */
   .replay-info{position:relative;display:inline-block;}
   button.email-pill{font-family:inherit;background:#fff;cursor:pointer;margin-left:6px;}
@@ -193,6 +195,7 @@
         <p>When you finish, you’ll see your old time and where your new time would have placed on the leaderboard. You can Re-Play each puzzle again 6 months after your last Re-Play.</p>
       </div>
     </div>
+    <div><a class="other-game" href="https://baxterjamie-source.github.io/GGWordle/#archive"><img src="ggwordle.svg" alt="" width="28" height="28">Play The GG Wordle</a></div>
   </div>
 
   <div id="puzzleList"></div>

@@ -60,7 +60,7 @@ const SUBS = 'ggMini_subs';
 const main = document.getElementById('main');
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const newToken = () => { const a = new Uint8Array(18); crypto.getRandomValues(a); return Array.from(a, b => b.toString(36).padStart(2, '0')).join('').slice(0, 28); };
-const ABOUT = 'A short email <b>every Wednesday at 8 am</b> (Toronto time) when a new GG Mini crossword unlocks: the puzzle, one teaser clue and a link to play. Nothing else, and you can stop it any time.';
+const ABOUT = 'A short email <b>every Wednesday at 8 am</b> (Toronto time) when a new GG Mini crossword unlocks, with links to play it and the GG Wordle. Nothing else, and you can stop it any time.';
 
 /* ---------- sign up ---------- */
 function signUp() {
@@ -68,7 +68,7 @@ function signUp() {
     <form class="card" id="f">
       <label for="name">Your name</label><input type="text" id="name" required maxlength="60" autocomplete="name">
       <label for="email">Your email</label><input type="email" id="email" required maxlength="190" autocomplete="email">
-      <label class="consent"><input type="checkbox" id="consent" required> Yes, please email me when a new GG Mini is out. I can unsubscribe at any time.</label>
+      <label class="consent"><input type="checkbox" id="consent" required> Yes, please email me when the GG games are ready. I can unsubscribe at any time.</label>
       <button id="go">Sign me up</button>
       <p class="msg" id="msg"></p>
     </form>`;
